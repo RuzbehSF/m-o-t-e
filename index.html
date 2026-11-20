@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="preload" href="/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" fetchpriority="high" />
+    <link rel="preload" href="/fonts/sf-arabic.woff" as="font" type="font/woff" crossorigin="anonymous" />
+    <meta name="theme-color" content="#080807" />
+    <link rel="icon" type="image/png" href="/app-icon.png" />
+    <title>MOTE</title>
+    <style>
+      :root { background: #080807; color-scheme: dark; }
+      :root[data-font-fallback='true'] { --mote-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #080807; color: #F0E4D5; }
+      #font-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: #080807;
+        color: #F0E4D5;
+        transition: opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #font-boot.fading { opacity: 0; pointer-events: none; }
+      #font-boot svg { display: block; width: 64px; height: 64px; }
+      #font-boot .boot-dot {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: moteDotIn 260ms cubic-bezier(0, 0, 0, 1) both;
+      }
+      #font-boot .boot-arc-1 {
+        stroke-dasharray: 100;
+        stroke-dashoffset: 100;
+        animation: moteArcOne 500ms cubic-bezier(0, 0, 0, 1) 140ms both;
+      }
+      #font-boot .boot-arc-2 {
+        stroke-dasharray: 100;
+        stroke-dashoffset: -100;
+        animation: moteArcTwo 500ms cubic-bezier(0, 0, 0, 1) 200ms both;
+      }
+      #font-boot span {
+        font-family: 'Jost', system-ui, sans-serif;
+        font-weight: 300;
+        font-size: 16px;
+        letter-spacing: 0.28em;
+        padding-inline-start: 0.28em;
+        text-transform: lowercase;
+        animation: moteWordFade 420ms cubic-bezier(0, 0, 0, 1) 480ms both;
+      }
+      @keyframes moteDotIn {
+        from { opacity: 0; transform: scale(0.7); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      @keyframes moteArcOne {
+        from { stroke-dashoffset: 100; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes moteArcTwo {
+        from { stroke-dashoffset: -100; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes moteWordFade {
+        from { opacity: 0; transform: translateY(3px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #font-boot .boot-dot,
+        #font-boot .boot-arc-1,
+        #font-boot .boot-arc-2,
+        #font-boot span {
+          animation: none !important;
+          stroke-dashoffset: 0 !important;
+          opacity: 1 !important;
+          transform: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="font-boot" role="status" aria-label="Loading MOTE">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="boot-dot" cx="50" cy="50" r="7.5" fill="currentColor" />
+        <path class="boot-arc-1" pathLength="100" d="M 16.74 57.07 A 34 34 0 0 1 57.07 16.74" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" />
+        <path class="boot-arc-2" pathLength="100" d="M 83.26 42.93 A 34 34 0 0 1 42.93 83.26" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" />
+      </svg>
+      <span>mote</span>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

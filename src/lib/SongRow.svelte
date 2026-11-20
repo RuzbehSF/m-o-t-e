@@ -1,0 +1,220 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { DotsThreeVertical, FolderPlus, Heart, Info, ListPlus, Playlist, Trash } from 'phosphor-svelte';
+  import Artwork from './Artwork.svelte';
+  import { formatTime } from './audio';
+  import type { LibraryTrack } from './library';
+  import { sanitizeTagText } from './browser-audio-metadata';
+
+  let {
+    song,
+    indexLabel,
+    active = false,
+    isPlaying = false,
+    pending = false,
+    queuePending = false,
+    onPlay,
+    onFavorite,
+    onAdd,
+    onQueue,
+    onQueueNext,
+    onDetails,
+    onDelete,
+  }: {
+    song: LibraryTrack;
+    indexLabel?: string;
+    active?: boolean;
+    isPlaying?: boolean;
+    pending?: boolean;
+    queuePending?: boolean;
+    onPlay: (id: number) => void;
+    onFavorite?: (song: LibraryTrack) => void;
+    onAdd?: (song: LibraryTrack) => void;
+    onQueue?: (song: LibraryTrack) => void;
+    onQueueNext?: (song: LibraryTrack) => void;
+    onDetails?: (song: LibraryTrack) => void;
+    onDelete?: (song: LibraryTrack) => void;
+  } = $props();
+
+  let cleanTitle = $derived(sanitizeTagText(song.title) || song.title);
+  let cleanArtist = $derived(sanitizeTagText(song.artist) || song.artist || 'Unknown artist');
+  let artworkCacheKey = $derived(
+    song.album?.trim()
+      ? `album:${song.album.trim().toLowerCase()}\0${song.artist?.trim().toLowerCase() ?? ''}`
+      : undefined
+  );
+
+  let menu = $state<HTMLDetailsElement>();
+  let menuOpen = $state(false);
+  let menuOpenUpward = $state(false);
+
+  function updateMenuDirection() {
+    if (!menu?.open) {
+      menuOpenUpward = false;
+      return;
+    }
+    const rect = menu.getBoundingClientRect();
+    menuOpenUpward = rect.bottom + 240 > window.innerHeight && rect.top > 200;
+  }
+
+  function handleMenuToggle() {
+    menuOpen = menu?.open ?? false;
+    updateMenuDirection();
+  }
+
+  function closeMenu(restoreFocus = true) {
+    if (!menu) return;
+    menu.open = false;
+    menuOpen = false;
+    menuOpenUpward = false;
+    if (restoreFocus) menu.querySelector('summary')?.focus();
+  }
+
+  function handleFocusOut(event: FocusEvent) {
+    if (menu && (!(event.relatedTarget instanceof Node) || !menu.contains(event.relatedTarget))) {
+      closeMenu(false);
+    }
+  }
+
+  async function handleMenuKeys(event: KeyboardEvent) {
+    if (!menu) return;
+    if (event.key === 'Escape' && menu.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (!menu.open && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    event.stopPropagation();
+    menu.open = true;
+    menuOpen = true;
+    updateMenuDirection();
+    await tick();
+    if (!menu?.isConnected || !menu.open) return;
+    const buttons = Array.from(menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    if (!buttons.length) return;
+    const index = buttons.findIndex(button => button === document.activeElement);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[index < 0 && event.key === 'ArrowUp' ? buttons.length - 1 : next]?.focus();
+  }
+
+  $effect(() => {
+    if (!menuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu?.contains(event.target)) closeMenu(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  });
+
+  const hasActions = $derived(Boolean(onFavorite || onQueueNext || onQueue || onAdd || onDetails || onDelete));
+</script>
+
+<div class="song-row" class:active class:menu-open={menuOpen}>
+  <button
+    type="button"
+    class="song-main"
+    onclick={() => onPlay(song.id)}
+    aria-label={`Play ${cleanTitle}`}
+    aria-current={active ? 'true' : undefined}
+  >
+    {#if indexLabel !== undefined}
+      <span class="song-index" class:active aria-label={active && isPlaying ? 'Currently playing' : undefined}>
+        {indexLabel}
+      </span>
+    {:else}
+      <span class="song-art-container">
+        <Artwork id={song.id} className="song-art" previewSrc={song.previewArtwork} cacheKey={artworkCacheKey} />
+      </span>
+    {/if}
+    <span class="song-info">
+      <strong dir="auto">{cleanTitle}</strong>
+      <small dir="auto">{cleanArtist}</small>
+    </span>
+    {#if song.durationMs}
+      <span class="song-duration">{formatTime(song.durationMs)}</span>
+    {/if}
+  </button>
+
+  {#if hasActions}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <details
+      class="song-actions"
+      bind:this={menu}
+      onfocusout={handleFocusOut}
+      onkeydown={handleMenuKeys}
+      ontoggle={handleMenuToggle}
+    >
+      <summary aria-label={`Actions for ${cleanTitle}`}>
+        <DotsThreeVertical size={18} weight="bold" />
+      </summary>
+      <div class="song-action-menu" class:open-upward={menuOpenUpward}>
+        {#if onFavorite}
+          <button
+            type="button"
+            disabled={pending}
+            onclick={() => { closeMenu(); onFavorite?.(song); }}
+          >
+            <Heart size={16} weight={song.favorite ? 'fill' : 'regular'} />
+            <span>{song.favorite ? 'Remove favorite' : 'Add to favorites'}</span>
+          </button>
+        {/if}
+        {#if onQueueNext}
+          <button
+            type="button"
+            disabled={queuePending}
+            onclick={() => { closeMenu(); onQueueNext?.(song); }}
+          >
+            <ListPlus size={16} weight="regular" />
+            <span>Play next</span>
+          </button>
+        {/if}
+        {#if onQueue}
+          <button
+            type="button"
+            disabled={queuePending}
+            onclick={() => { closeMenu(); onQueue?.(song); }}
+          >
+            <Playlist size={16} weight="regular" />
+            <span>Add to queue</span>
+          </button>
+        {/if}
+        {#if onAdd}
+          <button
+            type="button"
+            onclick={() => { closeMenu(); onAdd?.(song); }}
+          >
+            <FolderPlus size={16} weight="regular" />
+            <span>Add to playlist</span>
+          </button>
+        {/if}
+        {#if onDetails}
+          <button
+            type="button"
+            onclick={() => { closeMenu(); onDetails?.(song); }}
+          >
+            <Info size={16} weight="regular" />
+            <span>Song details</span>
+          </button>
+        {/if}
+        {#if onDelete}
+          <button
+            type="button"
+            class="danger"
+            onclick={() => { closeMenu(); onDelete?.(song); }}
+          >
+            <Trash size={16} weight="regular" />
+            <span>Delete from device</span>
+          </button>
+        {/if}
+      </div>
+    </details>
+  {/if}
+</div>

@@ -1,0 +1,190 @@
+/* MOTE Flat 2D Motion System */
+
+button:active:not(:disabled),
+.primary-btn:active:not(:disabled),
+.secondary-btn:active:not(:disabled),
+.danger-btn:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.icon-button-ghost:active:not(:disabled),
+.player-main-control:active:not(:disabled),
+.player-icon:active:not(:disabled),
+.player-mode:active:not(:disabled),
+.player-skip:active:not(:disabled),
+.mini-player .play-control:active:not(:disabled),
+.nav-tab:active:not(:disabled),
+.library-tile:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform var(--mote-duration-tap) var(--mote-ease-decel);
+}
+
+.icon-button,
+.icon-button-ghost,
+.primary-btn,
+.secondary-btn,
+.danger-btn,
+.player-main-control,
+.player-icon,
+.player-mode,
+.player-skip,
+.mini-player .play-control,
+.nav-tab,
+.library-tile {
+  transition:
+    transform var(--mote-duration-tap) var(--mote-ease-decel),
+    color var(--mote-duration-nav) var(--mote-ease-inout),
+    background-color var(--mote-duration-tap) var(--mote-ease-decel),
+    border-color var(--mote-duration-nav) var(--mote-ease-inout),
+    opacity var(--mote-duration-tap) var(--mote-ease-decel);
+}
+
+.song-main {
+  border-radius: var(--mote-radius-sm);
+  transition:
+    background-color var(--mote-duration-tap) var(--mote-ease-decel),
+    opacity var(--mote-duration-tap) var(--mote-ease-decel);
+}
+
+.song-main:active:not(:disabled) {
+  background: var(--mote-surface-secondary);
+}
+
+.song-row {
+  transition: background-color var(--mote-duration-content) var(--mote-ease-decel);
+}
+
+/* Screen & Tab Entrances */
+@keyframes screenHomeEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes screenTabEnter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes contentCrossfade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes artworkAppear {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes artworkCrossfadeIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes linearSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+
+.content.tab-page-enter .home-screen {
+  animation: screenHomeEnter var(--mote-duration-screen) var(--mote-ease-inout);
+}
+
+.content.tab-page-enter .library-screen,
+.content.tab-page-enter .search-screen {
+  animation: screenTabEnter var(--mote-duration-content) var(--mote-ease-decel);
+}
+
+.library-section-fade,
+.search-results-fade {
+  animation: contentCrossfade var(--mote-duration-content) var(--mote-ease-decel);
+}
+
+.artwork-reveal {
+  animation: artworkAppear var(--mote-duration-artwork) var(--mote-ease-inout);
+}
+
+.artwork-crossfade-in {
+  animation: artworkCrossfadeIn var(--mote-duration-artwork) var(--mote-ease-inout);
+}
+
+/* Search linear progress & subtle clear button */
+.search-box {
+  transition: border-color var(--mote-duration-nav) var(--mote-ease-inout);
+}
+
+.search-linear-progress {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  margin-top: 8px;
+  background: var(--mote-border);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.search-linear-progress::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  background: var(--mote-text-primary);
+  animation: linearSweep 1s var(--mote-ease-standard) infinite;
+}
+
+/* Bottom sheets & overlays */
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.sheet-overlay {
+  animation: overlayFadeIn var(--mote-duration-icon) var(--mote-ease-decel);
+}
+
+.sheet-panel {
+  animation: sheetSlideUp var(--mote-duration-screen) var(--mote-ease-standard);
+}
+
+@keyframes miniPlayerEnter {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.mini-player {
+  animation: miniPlayerEnter var(--mote-duration-content) var(--mote-ease-decel);
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.skeleton-flat {
+  background: var(--mote-surface);
+  animation: skeletonPulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes skeletonPulse {
+  from { opacity: 0.55; }
+  to { opacity: 0.92; }
+}
+
+/* Pause background animations when user enables reduced motion or system prefers-reduced-motion */
+.reduce-motion,
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

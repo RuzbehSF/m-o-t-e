@@ -1,0 +1,52 @@
+:root {
+  --mote-font: 'Jost', 'SF Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--mote-font);
+  font-optical-sizing: auto;
+  color-scheme: dark;
+
+  /* Official MOTE Color Palette */
+  --mote-bg: #080807;
+  --mote-surface: #151412;
+  --mote-surface-secondary: #1D1B18;
+  --mote-border: #292521;
+  --mote-text-primary: #F0E4D5;
+  --mote-text-secondary: #A79B8D;
+  --mote-text-disabled: #68615A;
+  --mote-accent: #DCC4A5;
+
+  /* Layout & Flat 2D Geometry */
+  --mote-gutter: 24px;
+  --mote-radius-sm: 12px;
+  --mote-radius: 14px;
+  --mote-radius-lg: 16px;
+
+  /* MOTE Motion Design Tokens */
+  --mote-duration-tap: 120ms;
+  --mote-duration-icon: 200ms;
+  --mote-duration-nav: 220ms;
+  --mote-duration-content: 250ms;
+  --mote-duration-screen: 300ms;
+  --mote-duration-artwork: 350ms;
+  --mote-duration-player: 450ms;
+  --mote-duration-reveal: 900ms;
+
+  /* Compatibility aliases */
+  --mote-duration-instant: var(--mote-duration-tap);
+  --mote-duration-micro: var(--mote-duration-tap);
+  --mote-duration-fast: var(--mote-duration-icon);
+  --mote-duration-normal: var(--mote-duration-content);
+  --mote-duration-smooth: var(--mote-duration-screen);
+
+  /* Easing Curves */
+  --mote-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --mote-ease-decel: cubic-bezier(0, 0, 0, 1);
+  --mote-ease-accel: cubic-bezier(0.3, 0, 1, 1);
+  --mote-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --mote-ease-soft: var(--mote-ease-decel);
+}
+
+@media (max-width: 380px) {
+  :root {
+    --mote-gutter: 20px;
+  }
+}

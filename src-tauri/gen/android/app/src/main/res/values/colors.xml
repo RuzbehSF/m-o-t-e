@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF080807</color>
+    <color name="white">#FFF0E4D5</color>
+    <color name="mote_bg">#FF080807</color>
+    <color name="mote_surface">#FF151412</color>
+    <color name="mote_surface_secondary">#FF1D1B18</color>
+    <color name="mote_border">#FF292521</color>
+    <color name="mote_text_primary">#FFF0E4D5</color>
+    <color name="mote_text_secondary">#FFA79B8D</color>
+    <color name="mote_text_disabled">#FF68615A</color>
+    <color name="mote_accent">#FFDCC4A5</color>
+</resources>
