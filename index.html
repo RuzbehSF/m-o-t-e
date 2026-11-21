@@ -27,20 +27,15 @@
       }
       #font-boot.fading { opacity: 0; pointer-events: none; }
       #font-boot svg { display: block; width: 64px; height: 64px; }
-      #font-boot .boot-dot {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: moteDotIn 260ms cubic-bezier(0, 0, 0, 1) both;
-      }
-      #font-boot .boot-arc-1 {
+      #font-boot .boot-hills {
         stroke-dasharray: 100;
         stroke-dashoffset: 100;
-        animation: moteArcOne 500ms cubic-bezier(0, 0, 0, 1) 140ms both;
+        animation: moteHillsDraw 540ms cubic-bezier(0, 0, 0, 1) both;
       }
-      #font-boot .boot-arc-2 {
-        stroke-dasharray: 100;
-        stroke-dashoffset: -100;
-        animation: moteArcTwo 500ms cubic-bezier(0, 0, 0, 1) 200ms both;
+      #font-boot .boot-mote {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: moteDotIn 280ms cubic-bezier(0, 0, 0, 1) 260ms both;
       }
       #font-boot span {
         font-family: 'Jost', system-ui, sans-serif;
@@ -49,28 +44,23 @@
         letter-spacing: 0.28em;
         padding-inline-start: 0.28em;
         text-transform: lowercase;
-        animation: moteWordFade 420ms cubic-bezier(0, 0, 0, 1) 480ms both;
+        animation: moteWordFade 420ms cubic-bezier(0, 0, 0, 1) 440ms both;
       }
-      @keyframes moteDotIn {
-        from { opacity: 0; transform: scale(0.7); }
-        to { opacity: 1; transform: scale(1); }
-      }
-      @keyframes moteArcOne {
+      @keyframes moteHillsDraw {
         from { stroke-dashoffset: 100; }
         to { stroke-dashoffset: 0; }
       }
-      @keyframes moteArcTwo {
-        from { stroke-dashoffset: -100; }
-        to { stroke-dashoffset: 0; }
+      @keyframes moteDotIn {
+        from { opacity: 0; transform: scale(0.6); }
+        to { opacity: 1; transform: scale(1); }
       }
       @keyframes moteWordFade {
         from { opacity: 0; transform: translateY(3px); }
         to { opacity: 1; transform: translateY(0); }
       }
       @media (prefers-reduced-motion: reduce) {
-        #font-boot .boot-dot,
-        #font-boot .boot-arc-1,
-        #font-boot .boot-arc-2,
+        #font-boot .boot-hills,
+        #font-boot .boot-mote,
         #font-boot span {
           animation: none !important;
           stroke-dashoffset: 0 !important;
@@ -82,10 +72,9 @@
   </head>
   <body>
     <div id="font-boot" role="status" aria-label="Loading MOTE">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle class="boot-dot" cx="50" cy="50" r="7.5" fill="currentColor" />
-        <path class="boot-arc-1" pathLength="100" d="M 16.74 57.07 A 34 34 0 0 1 57.07 16.74" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" />
-        <path class="boot-arc-2" pathLength="100" d="M 83.26 42.93 A 34 34 0 0 1 42.93 83.26" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" />
+      <svg viewBox="0 0 256 256" fill="none" aria-hidden="true">
+        <path class="boot-hills" pathLength="100" d="M 28 190 V 116 A 50 50 0 0 1 128 116 A 50 50 0 0 1 228 116 V 190" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+        <circle class="boot-mote" cx="128" cy="176" r="26" fill="#DCC4A5" />
       </svg>
       <span>mote</span>
     </div>

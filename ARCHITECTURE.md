@@ -13,7 +13,7 @@ Kotlin Android Service & Widgets (src-tauri/gen/android/.../app/mote/player/)
 ```
 
 ### Frontend (`src/`)
-- **Entry & Shell**: [index.html](index.html) displays the inline `900ms` MOTE orbital reveal overlay (`#font-boot`), preloads local Jost (`jost-latin*.woff2`) and `sf-arabic.woff`, and boots [src/main.ts](src/main.ts).
+- **Entry & Shell**: [index.html](index.html) displays the inline `900ms` MOTE logo reveal overlay (`#font-boot`), preloads local Jost (`jost-latin*.woff2`) and `sf-arabic.woff`, and boots [src/main.ts](src/main.ts).
 - **Navigation**: Three top-level tabs (`Home`, `Library`, `Search`) managed in [src/App.svelte](src/App.svelte) via [src/lib/BottomNavigation.svelte](src/lib/BottomNavigation.svelte), plus a separate full-screen **Now Playing** destination opened from [src/lib/MiniPlayer.svelte](src/lib/MiniPlayer.svelte). Settings and utilities open in sheets or the full-screen Settings overlay.
 - **Browser Preview**: When not running inside Tauri/Android, [src/lib/audio.ts](src/lib/audio.ts) and [src/lib/library.ts](src/lib/library.ts) gracefully defer to in-app `<audio>` file imports.
 

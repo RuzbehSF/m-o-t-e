@@ -18,7 +18,7 @@ MOTE (`app.mote.player`) is a minimal, quiet, offline-first Android music player
 
 ## Capabilities
 
-- **Home (Dashboard)**: Always opens on Home at launch with the MOTE orbital logo, time-based greeting (`good morning`, `good afternoon`, `good evening`), a single featured **Continue listening** card, up to 5 **Recently played** tracks, and a **Recently added** albums strip.
+- **Home (Dashboard)**: Always opens on Home at launch with the MOTE mark, time-based greeting (`good morning`, `good afternoon`, `good evening`), a single featured **Continue listening** card, up to 5 **Recently played** tracks, and a **Recently added** albums strip.
 - **Library**: Opens directly to **Songs** (sorted by **Recently added** by default, with `Recently played`, `Title`, and `Artist` sorting), **Albums** (two-column square artwork grid), **Artists**, and **Playlists**.
 - **Search**: Fast local search across songs, albums, and artists with `All`, `Songs`, `Albums`, and `Artists` filters.
 - **Mini Player & Now Playing**: Persistent Mini Player across Home, Library, and Search whenever a track is loaded, expanding via a 450ms shared-element transition into the separate full-screen **Now Playing** destination (album artwork with 350ms crossfade or 22s orbital listening motion, track title/artist + favorite heart, progress scrubbing, Shuffle/Previous/200ms morphing Play-Pause/Next/Repeat, and queue sheet).

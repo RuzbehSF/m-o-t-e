@@ -3,7 +3,8 @@
 **Brand:** `MOTE` (`m o t e`)  
 **Tagline:** *Sound, without noise.*  
 **Visual Style:** Flat 2D / Geometric  
-**Motion Law:** *Everything rests. Music moves.*
+**Motion Law:** *Everything rests. Music moves.*  
+**Brand & Logo Guide:** See [VISUAL_IDENTITY.md](VISUAL_IDENTITY.md).
 
 ## 1. Color Palette
 
@@ -56,7 +57,7 @@ Motion tokens in `src/styles/tokens.css` and `src/lib/motion.ts`:
 
 ### Signature Motion Rules
 
-- **Logo Reveal (`900ms`)**: Central dot scales `0.7 -> 1`, opposing orbital arcs stroke-draw sequentially, `mote` wordmark fades in.
+- **Logo Reveal (`900ms`)**: The `m` arches stroke-draw, the central mote dot scales `0.6 -> 1`, and the `mote` wordmark fades in.
 - **Listening Motion & Pause State**: On the full-screen **Now Playing** destination when playback is active and visible, the orbital arcs around the MOTE center rotate once every `22s`; pausing smoothly returns the arcs to `0deg` and freezes motion.
 - **Mini Player → Full Now Playing (`450ms`)**: Coordinated FLIP shared-element transition moving artwork, metadata, and the Play/Pause control from the persistent Mini Player (visible across `Home`, `Library`, and `Search`) into the separate full-screen `Now Playing` destination.
 - **Battery & Accessibility**: All `requestAnimationFrame` loops cancel immediately when paused, backgrounded (`visibilitychange`), off-screen, or when Reduced Motion is active.

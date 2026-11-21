@@ -18,27 +18,20 @@
   <svg
     width={size}
     height={size}
-    viewBox="0 0 100 100"
+    viewBox="0 0 256 256"
     fill="none"
     aria-hidden="true"
   >
-    <circle class="logo-dot" cx="50" cy="50" r="7.5" fill="currentColor" />
     <path
-      class="logo-arc-1"
+      class="logo-hills"
       pathLength="100"
-      d="M 16.74 57.07 A 34 34 0 0 1 57.07 16.74"
+      d="M 28 190 V 116 A 50 50 0 0 1 128 116 A 50 50 0 0 1 228 116 V 190"
       stroke="currentColor"
-      stroke-width="3.6"
+      stroke-width="24"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
-    <path
-      class="logo-arc-2"
-      pathLength="100"
-      d="M 83.26 42.93 A 34 34 0 0 1 42.93 83.26"
-      stroke="currentColor"
-      stroke-width="3.6"
-      stroke-linecap="round"
-    />
+    <circle class="logo-mote" cx="128" cy="176" r="26" fill="var(--mote-accent, #DCC4A5)" />
   </svg>
   {#if showWordmark}
     <span class="mote-wordmark" style:font-size={`${wordmarkSize}px`}>mote</span>
@@ -67,35 +60,26 @@
   .mote-logo.stacked .mote-wordmark {
     padding-inline-start: 0.28em;
   }
-  .mote-logo.reveal .logo-dot {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: moteRevealDot 260ms var(--mote-ease-decel) both;
-  }
-  .mote-logo.reveal .logo-arc-1 {
+  .mote-logo.reveal .logo-hills {
     stroke-dasharray: 100;
     stroke-dashoffset: 100;
-    animation: moteRevealArcOne 500ms var(--mote-ease-decel) 140ms both;
+    animation: moteRevealHills 540ms var(--mote-ease-decel) both;
   }
-  .mote-logo.reveal .logo-arc-2 {
-    stroke-dasharray: 100;
-    stroke-dashoffset: -100;
-    animation: moteRevealArcTwo 500ms var(--mote-ease-decel) 200ms both;
+  .mote-logo.reveal .logo-mote {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: moteRevealDot 280ms var(--mote-ease-decel) 260ms both;
   }
   .mote-logo.reveal .mote-wordmark {
-    animation: moteRevealWord 420ms var(--mote-ease-decel) 480ms both;
+    animation: moteRevealWord 420ms var(--mote-ease-decel) 440ms both;
   }
-  @keyframes moteRevealDot {
-    from { opacity: 0; transform: scale(0.7); }
-    to { opacity: 1; transform: scale(1); }
-  }
-  @keyframes moteRevealArcOne {
+  @keyframes moteRevealHills {
     from { stroke-dashoffset: 100; }
     to { stroke-dashoffset: 0; }
   }
-  @keyframes moteRevealArcTwo {
-    from { stroke-dashoffset: -100; }
-    to { stroke-dashoffset: 0; }
+  @keyframes moteRevealDot {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: scale(1); }
   }
   @keyframes moteRevealWord {
     from { opacity: 0; transform: translateY(3px); }
