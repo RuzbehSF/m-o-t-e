@@ -110,8 +110,18 @@
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !menu?.contains(event.target)) closeMenu(false);
     };
+    const otherMenuOpened = (event: Event) => {
+      if ((event as CustomEvent<HTMLDetailsElement | undefined>).detail !== menu) {
+        closeMenu(false);
+      }
+    };
+    window.dispatchEvent(new CustomEvent('mote-song-menu-open', { detail: menu }));
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('mote-song-menu-open', otherMenuOpened);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('mote-song-menu-open', otherMenuOpened);
+    };
   });
 
   const hasActions = $derived(Boolean(onFavorite || onQueueNext || onQueue || onAdd || onDetails || onDelete));
@@ -163,7 +173,7 @@
             onclick={() => { closeMenu(); onFavorite?.(song); }}
           >
             <Heart size={16} weight={song.favorite ? 'fill' : 'regular'} />
-            <span>{song.favorite ? 'Remove favorite' : 'Add to favorites'}</span>
+            <span>{song.favorite ? 'remove favorite' : 'add to favorites'}</span>
           </button>
         {/if}
         {#if onQueueNext}
@@ -173,7 +183,7 @@
             onclick={() => { closeMenu(); onQueueNext?.(song); }}
           >
             <ListPlus size={16} weight="regular" />
-            <span>Play next</span>
+            <span>play next</span>
           </button>
         {/if}
         {#if onQueue}
@@ -183,7 +193,7 @@
             onclick={() => { closeMenu(); onQueue?.(song); }}
           >
             <Playlist size={16} weight="regular" />
-            <span>Add to queue</span>
+            <span>add to queue</span>
           </button>
         {/if}
         {#if onAdd}
@@ -192,7 +202,7 @@
             onclick={() => { closeMenu(); onAdd?.(song); }}
           >
             <FolderPlus size={16} weight="regular" />
-            <span>Add to playlist</span>
+            <span>add to playlist</span>
           </button>
         {/if}
         {#if onDetails}
@@ -201,7 +211,7 @@
             onclick={() => { closeMenu(); onDetails?.(song); }}
           >
             <Info size={16} weight="regular" />
-            <span>Song details</span>
+            <span>song details</span>
           </button>
         {/if}
         {#if onDelete}
@@ -211,7 +221,7 @@
             onclick={() => { closeMenu(); onDelete?.(song); }}
           >
             <Trash size={16} weight="regular" />
-            <span>Delete from device</span>
+            <span>delete from device</span>
           </button>
         {/if}
       </div>

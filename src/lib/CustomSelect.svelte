@@ -299,10 +299,10 @@
     align-items: center;
     gap: 7px;
     height: 36px;
-    padding: 0 13px 0 11px;
+    padding: 0 13px 0 12px;
     background: var(--mote-surface);
     border: 1px solid var(--mote-border);
-    border-radius: var(--mote-radius-sm);
+    border-radius: 999px;
     color: var(--mote-text-primary);
     font-size: 13px;
     font-weight: 500;
@@ -314,7 +314,7 @@
   }
   .custom-select-trigger.compact {
     height: 30px;
-    padding: 0 10px 0 9px;
+    padding: 0 11px 0 11px;
     font-size: 12px;
   }
   .custom-select-trigger.full-width {

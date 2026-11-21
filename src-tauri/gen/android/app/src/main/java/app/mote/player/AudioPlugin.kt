@@ -28,6 +28,8 @@ import java.io.ByteArrayOutputStream
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import com.google.common.util.concurrent.ListenableFuture
@@ -153,8 +155,41 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     private val scanning = AtomicBoolean(false)
     private val artworkExecutor = Executors.newFixedThreadPool(4)
     private val artworkCache = LruCache<String, String>(32)
+    private var webView: WebView? = null
     private var controller: MediaController? = null
     private var connection: ListenableFuture<MediaController>? = null
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        this.webView = webView
+        val hostActivity = activity as? AppCompatActivity ?: return
+        hostActivity.runOnUiThread {
+            hostActivity.onBackPressedDispatcher.addCallback(hostActivity, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val activeWebView = this@AudioPlugin.webView
+                    if (activeWebView == null) {
+                        hostActivity.moveTaskToBack(true)
+                        return
+                    }
+                    activeWebView.evaluateJavascript(
+                        "(function(){ try { return Boolean(window.__MOTE_HANDLE_BACK__ && window.__MOTE_HANDLE_BACK__()); } catch (_) { return false; } })()"
+                    ) { result ->
+                        if (result != "true") {
+                            hostActivity.moveTaskToBack(true)
+                        }
+                    }
+                }
+            })
+        }
+    }
+
+    private fun ensurePlaybackServiceStarted() {
+        try {
+            activity.startService(Intent(activity, PlaybackService::class.java))
+        } catch (_: Exception) {
+            // If called while backgrounded on Android 12+, MediaController binding + MediaSessionService handles foregrounding.
+        }
+    }
     private var queueRevision: Long = 0
     private var queueMutationPending = false
     private var queueMutationSequence = 0L
@@ -233,6 +268,7 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun withController(invoke: Invoke, onFailure: () -> Unit = {}, action: (MediaController) -> Unit) {
+        ensurePlaybackServiceStarted()
         val existing = controller
         if (existing != null && existing.isConnected) {
             runAfterSnapshotRestore(invoke, existing, onFailure, action)
@@ -583,11 +619,15 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         Thread {
             try {
                 val resultObj = scanRegisteredFolder(uri).apply { put("cancelled", false) }
-                invoke.resolve(resultObj)
+                activity.runOnUiThread {
+                    invoke.resolve(resultObj)
+                }
             } catch (error: Exception) {
                 pendingFolderSelections.remove(uri)
                 try { activity.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
-                invoke.reject("Could not scan this folder: ${error.message}")
+                activity.runOnUiThread {
+                    invoke.reject("Could not scan this folder: ${error.message}")
+                }
             }
         }.start()
     }
@@ -785,6 +825,38 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun hasAudioPermission(): Boolean = ContextCompat.checkSelfPermission(activity, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
+    private fun mediaStoreAudioSelection(extraCondition: String? = null): String {
+        val base = buildString {
+            append("(")
+            append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+            append(" OR (${MediaStore.Audio.Media.MIME_TYPE} LIKE 'audio/%'")
+            if (Build.VERSION.SDK_INT >= 29) {
+                append(" AND (${MediaStore.Audio.Media.IS_RINGTONE} = 0 OR ${MediaStore.Audio.Media.IS_RINGTONE} IS NULL)")
+                append(" AND (${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 OR ${MediaStore.Audio.Media.IS_NOTIFICATION} IS NULL)")
+                append(" AND (${MediaStore.Audio.Media.IS_ALARM} = 0 OR ${MediaStore.Audio.Media.IS_ALARM} IS NULL)")
+            }
+            append("))")
+        }
+        return if (extraCondition.isNullOrBlank()) base else "$base AND ($extraCondition)"
+    }
+
+    @Command
+    fun checkAudioPermission(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("granted", hasAudioPermission()) })
+    }
+
+    @Command
+    fun scanLibraryIfPermitted(invoke: Invoke) {
+        if (hasAudioPermission()) {
+            scanGranted(invoke)
+        } else {
+            invoke.resolve(JSObject().apply {
+                put("permitted", false)
+                put("volumes", JSArray())
+            })
+        }
+    }
+
     @Command
     fun scanLibrary(invoke: Invoke) {
         if (hasAudioPermission()) scanGranted(invoke)
@@ -798,9 +870,15 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun scanGranted(invoke: Invoke) {
         if (!scanning.compareAndSet(false, true)) { invoke.reject("A library scan is already running."); return }
+        val args = try {
+            invoke.parseArgs(LibraryScanArgs::class.java)
+        } catch (error: Exception) {
+            scanning.set(false)
+            invoke.reject("Could not scan music: ${error.message}")
+            return
+        }
         Thread {
             try {
-                val args = invoke.parseArgs(LibraryScanArgs::class.java)
                 val knownStates = args.states.associateBy { state -> state.volumeName }
                 val volumes = if (Build.VERSION.SDK_INT >= 29) {
                     MediaStore.getExternalVolumeNames(activity).toList().sorted()
@@ -814,39 +892,52 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                     val collection = if (Build.VERSION.SDK_INT >= 29) {
                         MediaStore.Audio.Media.getContentUri(volumeName)
                     } else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                    val version = if (Build.VERSION.SDK_INT >= 29) MediaStore.getVersion(activity, volumeName) else "legacy"
-                    val generation = if (Build.VERSION.SDK_INT >= 30) MediaStore.getGeneration(activity, volumeName) else 0L
+                    val version = if (Build.VERSION.SDK_INT >= 29) {
+                        try { MediaStore.getVersion(activity, volumeName) } catch (_: Exception) { "unknown" }
+                    } else "legacy"
+                    val generation = if (Build.VERSION.SDK_INT >= 30) {
+                        try { MediaStore.getGeneration(activity, volumeName) } catch (_: Exception) { 0L }
+                    } else 0L
                     val previous = knownStates[volumeName]
                     val fullScan = Build.VERSION.SDK_INT < 30 || previous == null || previous.version != version || generation < previous.generation
                     val tracks = JSArray()
-                    val projection = mutableListOf(
+                    val baseProjection = mutableListOf(
                         MediaStore.Audio.Media._ID,
                         MediaStore.Audio.Media.TITLE,
                         MediaStore.Audio.Media.ARTIST,
                         MediaStore.Audio.Media.ALBUM,
                         MediaStore.Audio.Media.DURATION,
                         MediaStore.Audio.Media.TRACK,
-                        MediaStore.Audio.Media.YEAR
+                        MediaStore.Audio.Media.YEAR,
+                        MediaStore.Audio.Media.DISPLAY_NAME
                     )
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        projection.add(MediaStore.Audio.Media.GENRE)
-                        projection.add(MediaStore.Audio.Media.DISC_NUMBER)
-                        projection.add(MediaStore.MediaColumns.GENERATION_MODIFIED)
+                    val extendedProjection = baseProjection.toMutableList().apply {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            add(MediaStore.Audio.Media.GENRE)
+                            add(MediaStore.Audio.Media.DISC_NUMBER)
+                            add(MediaStore.MediaColumns.GENERATION_MODIFIED)
+                        }
                     }
                     val selection = if (fullScan) {
-                        "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                        mediaStoreAudioSelection()
                     } else {
-                        "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?"
+                        mediaStoreAudioSelection("${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?")
                     }
                     val selectionArgs = if (fullScan) null else arrayOf(previous!!.generation.toString())
-                    val cursor = activity.contentResolver.query(collection, projection.toTypedArray(), selection, selectionArgs, null)
-                        ?: throw IllegalStateException("Music provider returned no metadata for volume $volumeName")
+                    val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} ASC, ${MediaStore.Audio.Media._ID} ASC"
+                    val cursor = try {
+                        activity.contentResolver.query(collection, extendedProjection.toTypedArray(), selection, selectionArgs, sortOrder)
+                    } catch (_: Exception) {
+                        // Fall back to base projection on custom OEM Android ROMs that reject GENRE or DISC_NUMBER
+                        activity.contentResolver.query(collection, baseProjection.toTypedArray(), mediaStoreAudioSelection(), null, sortOrder)
+                    } ?: continue
                     cursor.use {
                         val idColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                        val titleColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                        val artistColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                        val albumColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                        val durationColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                        val titleColumn = it.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                        val displayNameColumn = it.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                        val artistColumn = it.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                        val albumColumn = it.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                        val durationColumn = it.getColumnIndex(MediaStore.Audio.Media.DURATION)
                         val trackColumn = it.getColumnIndex(MediaStore.Audio.Media.TRACK)
                         val yearColumn = it.getColumnIndex(MediaStore.Audio.Media.YEAR)
                         val genreColumn = if (Build.VERSION.SDK_INT >= 30) it.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
@@ -855,9 +946,17 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                             if (changedTracks++ >= 10000) throw IllegalStateException("This build supports scans of up to 10,000 audio files. Your existing library was not changed.")
                             val track = JSObject()
                             track.put("uri", ContentUris.withAppendedId(collection, it.getLong(idColumn)).toString())
-                            track.put("title", it.getString(titleColumn)?.takeIf { value -> value.isNotBlank() } ?: "Unknown title")
-                            track.put("artist", it.getString(artistColumn)?.takeUnless { value -> value == "<unknown>" })
-                            track.put("album", it.getString(albumColumn)?.takeUnless { value -> value == "<unknown>" })
+                            val rawTitle = if (titleColumn >= 0 && !it.isNull(titleColumn)) it.getString(titleColumn)?.takeIf { value -> value.isNotBlank() } else null
+                            val fallbackName = if (displayNameColumn >= 0 && !it.isNull(displayNameColumn)) {
+                                it.getString(displayNameColumn)?.substringBeforeLast('.')?.takeIf { value -> value.isNotBlank() }
+                            } else null
+                            track.put("title", rawTitle ?: fallbackName ?: "Unknown title")
+                            if (artistColumn >= 0 && !it.isNull(artistColumn)) {
+                                track.put("artist", it.getString(artistColumn)?.takeUnless { value -> value == "<unknown>" })
+                            }
+                            if (albumColumn >= 0 && !it.isNull(albumColumn)) {
+                                track.put("album", it.getString(albumColumn)?.takeUnless { value -> value == "<unknown>" })
+                            }
                             if (genreColumn >= 0 && !it.isNull(genreColumn)) {
                                 it.getString(genreColumn)?.trim()?.takeUnless { value -> value.isEmpty() || value == "<unknown>" }?.let { value -> track.put("genre", value) }
                             }
@@ -874,7 +973,9 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                             if (yearColumn >= 0 && !it.isNull(yearColumn)) {
                                 it.getInt(yearColumn).takeIf { value -> value in 1000..9999 }?.let { value -> track.put("year", value) }
                             }
-                            if (!it.isNull(durationColumn)) track.put("durationMs", it.getLong(durationColumn).coerceAtLeast(0))
+                            if (durationColumn >= 0 && !it.isNull(durationColumn)) {
+                                track.put("durationMs", it.getLong(durationColumn).coerceAtLeast(0))
+                            }
                             tracks.put(track)
                         }
                     }
@@ -882,13 +983,15 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                     // Keep a lightweight full URI inventory for safe removal reconciliation.
                     // Metadata is queried only for changed rows after a volume's first sync.
                     val presentUris = JSArray()
-                    val inventory = activity.contentResolver.query(
-                        collection,
-                        arrayOf(MediaStore.Audio.Media._ID),
-                        "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-                        null,
-                        null
-                    ) ?: throw IllegalStateException("Music provider returned no inventory for volume $volumeName")
+                    val inventory = try {
+                        activity.contentResolver.query(
+                            collection,
+                            arrayOf(MediaStore.Audio.Media._ID),
+                            mediaStoreAudioSelection(),
+                            null,
+                            sortOrder
+                        )
+                    } catch (_: Exception) { null } ?: continue
                     inventory.use {
                         val idColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                         while (it.moveToNext()) {
@@ -907,9 +1010,16 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                     volumeResults.put(volume)
                 }
                 if (!hasAudioPermission()) throw SecurityException("Music permission was revoked during the scan")
-                invoke.resolve(JSObject().apply { put("volumes", volumeResults) })
-            } catch (error: Exception) { invoke.reject("Could not scan music: ${error.message}") }
-            finally { scanning.set(false) }
+                activity.runOnUiThread {
+                    invoke.resolve(JSObject().apply { put("volumes", volumeResults) })
+                }
+            } catch (error: Exception) {
+                activity.runOnUiThread {
+                    invoke.reject("Could not scan music: ${error.message}")
+                }
+            } finally {
+                scanning.set(false)
+            }
         }.start()
     }
 
@@ -1508,6 +1618,12 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     @Command fun cancelSleepTimer(invoke: Invoke) {
         SleepTimerManager.cancel()
         invoke.resolve()
+    }
+    @Command fun minimizeApp(invoke: Invoke) {
+        activity.runOnUiThread {
+            activity.moveTaskToBack(true)
+            invoke.resolve()
+        }
     }
     @Command fun setEqualizer(invoke: Invoke) {
         val args = invoke.parseArgs(EqualizerArgs::class.java)

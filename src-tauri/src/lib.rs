@@ -62,6 +62,14 @@ mod audio {
             .map_err(|e| e.to_string())
     }
     #[tauri::command]
+    pub async fn minimize_app(audio: State<'_, Audio>) -> Result<(), String> {
+        audio
+            .0
+            .run_mobile_plugin_async("minimizeApp", ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[tauri::command]
     pub async fn playback_state(audio: State<'_, Audio>) -> Result<PlaybackState, String> {
         audio
             .0
@@ -594,6 +602,44 @@ mod audio {
             )
             .await
             .map_err(|error| error.to_string())
+    }
+
+    #[derive(Deserialize)]
+    struct AutoScanResult {
+        #[serde(default = "default_true")]
+        permitted: bool,
+        volumes: Vec<MediaStoreVolumeScan>,
+    }
+    fn default_true() -> bool {
+        true
+    }
+    #[tauri::command]
+    pub async fn auto_sync_library(app: AppHandle, audio: State<'_, Audio>) -> Result<Option<u64>, String> {
+        let path = database_path(&app)?;
+        let state_path = path.clone();
+        let states = tauri::async_runtime::spawn_blocking(move || {
+            open_database(&state_path)?
+                .media_store_scan_states()
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let scan: AutoScanResult = audio
+            .0
+            .run_mobile_plugin_async("scanLibraryIfPermitted", ScanRequest { states })
+            .await
+            .map_err(|e| e.to_string())?;
+        if !scan.permitted {
+            return Ok(None);
+        }
+        let count = tauri::async_runtime::spawn_blocking(move || {
+            let mut db = open_database(&path)?;
+            db.apply_media_store_scans(&scan.volumes)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        Ok(Some(count))
     }
 
     #[tauri::command]
@@ -1720,6 +1766,7 @@ pub fn run() {
         .plugin(audio::init())
         .invoke_handler(tauri::generate_handler![
             audio::choose_audio,
+            audio::minimize_app,
             audio::playback_state,
             audio::queue_page,
             audio::select_queue_item,
@@ -1750,6 +1797,7 @@ pub fn run() {
             audio::set_shuffle,
             audio::skip_next,
             audio::skip_previous,
+            audio::auto_sync_library,
             audio::scan_library,
             audio::scan_folder,
             audio::folder_sources,

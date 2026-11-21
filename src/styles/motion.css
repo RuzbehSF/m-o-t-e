@@ -11,6 +11,10 @@ button:active:not(:disabled),
 .player-mode:active:not(:disabled),
 .player-skip:active:not(:disabled),
 .mini-player .play-control:active:not(:disabled),
+.continue-play-btn:active:not(:disabled),
+.album-grid-card:active:not(:disabled),
+.home-album-card:active:not(:disabled),
+.now-playing-fav-btn:active:not(:disabled),
 .nav-tab:active:not(:disabled),
 .library-tile:active:not(:disabled) {
   transform: scale(0.96);
@@ -27,6 +31,10 @@ button:active:not(:disabled),
 .player-mode,
 .player-skip,
 .mini-player .play-control,
+.continue-play-btn,
+.album-grid-card,
+.home-album-card,
+.now-playing-fav-btn,
 .nav-tab,
 .library-tile {
   transition:

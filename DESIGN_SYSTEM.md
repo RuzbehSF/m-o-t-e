@@ -57,7 +57,6 @@ Motion tokens in `src/styles/tokens.css` and `src/lib/motion.ts`:
 ### Signature Motion Rules
 
 - **Logo Reveal (`900ms`)**: Central dot scales `0.7 -> 1`, opposing orbital arcs stroke-draw sequentially, `mote` wordmark fades in.
-- **Listening Motion & Pause State**: On Home when playback is active and visible, the orbital arcs around the MOTE center rotate once every `22s`; pausing smoothly returns the arcs to `0deg` and freezes motion.
-- **Mini Player → Full Player (`450ms`)**: Coordinated FLIP shared-element transition moving artwork, metadata, and the Play/Pause control from the Mini Player into Home's layout.
-- **Audio Visualizer**: Minimal 5-bar Warm Ivory indicator tied to active playback (driven by Web Audio `AnalyserNode` when available in browser preview) that settles flat on pause.
+- **Listening Motion & Pause State**: On the full-screen **Now Playing** destination when playback is active and visible, the orbital arcs around the MOTE center rotate once every `22s`; pausing smoothly returns the arcs to `0deg` and freezes motion.
+- **Mini Player → Full Now Playing (`450ms`)**: Coordinated FLIP shared-element transition moving artwork, metadata, and the Play/Pause control from the persistent Mini Player (visible across `Home`, `Library`, and `Search`) into the separate full-screen `Now Playing` destination.
 - **Battery & Accessibility**: All `requestAnimationFrame` loops cancel immediately when paused, backgrounded (`visibilitychange`), off-screen, or when Reduced Motion is active.

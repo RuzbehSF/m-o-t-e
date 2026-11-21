@@ -12,16 +12,17 @@ MOTE (`app.mote.player`) is a minimal, quiet, offline-first Android music player
 ## Product philosophy
 
 - Offline-first personal music player: no social feeds, no online streaming or discovery shelves, no online lyrics lookup, and no cloud tracking.
-- Strictly three bottom navigation tabs: **Home** (main player), **Library**, and **Search**.
+- Strictly three bottom navigation tabs: **Home** (calm music dashboard), **Library** (opens directly to Songs sorted by Recently added), and **Search**, plus a separate full-screen **Now Playing** destination.
 - Fixed warm monochrome dark identity (`Void Black #080807`, `Soft Black #151412`, `Deep Charcoal #1D1B18`, `Dark Border #292521`, `Warm Ivory #F0E4D5`, `Warm Grey #A79B8D`, `Muted Grey #68615A`, `Pale Champagne #DCC4A5`) paired with bundled **Jost** typography and **SF Arabic** script support.
 - Flat 2D geometric UI without glassmorphism, neumorphism, shadows, or colorful gradients, following **Everything rests. Music moves.**
 
 ## Capabilities
 
-- **Home (Main Player)**: MOTE orbital emblem/album artwork with 350ms crossfade and horizontal skip gestures, track title/artist display, subtle 5-bar Warm Ivory visualizer during playback, smooth continuous progress scrubbing (`m:ss` / `-m:ss`), Shuffle, Previous, 200ms morphing Play/Pause button, and Repeat controls.
-- **Library**: Flat 2×2 hub (`songs`, `albums`, `artists`, `playlists`) with `recently played` compact list, compact section lists, sorting, and user playlist management.
-- **Search**: Fast local search across songs, albums, artists, and playlists.
-- **Mini Player**: Persistent bar above bottom navigation on Library and Search with a 450ms shared-element transition to Home.
+- **Home (Dashboard)**: Always opens on Home at launch with the MOTE orbital logo, time-based greeting (`good morning`, `good afternoon`, `good evening`), a single featured **Continue listening** card, up to 5 **Recently played** tracks, and a **Recently added** albums strip.
+- **Library**: Opens directly to **Songs** (sorted by **Recently added** by default, with `Recently played`, `Title`, and `Artist` sorting), **Albums** (two-column square artwork grid), **Artists**, and **Playlists**.
+- **Search**: Fast local search across songs, albums, and artists with `All`, `Songs`, `Albums`, and `Artists` filters.
+- **Mini Player & Now Playing**: Persistent Mini Player across Home, Library, and Search whenever a track is loaded, expanding via a 450ms shared-element transition into the separate full-screen **Now Playing** destination (album artwork with 350ms crossfade or 22s orbital listening motion, track title/artist + favorite heart, progress scrubbing, Shuffle/Previous/200ms morphing Play-Pause/Next/Repeat, and queue sheet).
+- **One-Time Initial Scan & Automatic Storage Sync**: Users run **Scan all music** once during onboarding; thereafter the scan button is hidden and MOTE automatically detects new audio files added to device storage as **Recently added**.
 - **Android Media3 Service & Widgets**: Background playback, lock-screen and notification controls, audio-focus handling, 5-band equalizer, sleep timer, MediaStore + SAF folder scanning, tag editing, JSON backup/restore, and compact/wide home-screen widgets.
 
 ## Technology stack

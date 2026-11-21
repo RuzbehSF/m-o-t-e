@@ -17,6 +17,7 @@ export interface LibraryTrack {
 }
 
 export const scanLibrary = () => invoke<number>('scan_library');
+export const autoSyncLibrary = () => invoke<number | null>('auto_sync_library');
 export const scanFolder = () => invoke<number | null>('scan_folder');
 export const rescanRegisteredFolders = () => invoke<number>('rescan_registered_folders');
 export interface FolderSource { id: number; displayName: string; trackCount: number }

@@ -64,6 +64,7 @@
   import {
     addPlaylistTrack,
     appendLibraryTrack,
+    autoSyncLibrary,
     clearPlaybackHistory,
     createPlaylist,
     deletePlaylist,
@@ -133,7 +134,7 @@
   import SongRow from './lib/SongRow.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
   import PlayPauseIcon from './lib/PlayPauseIcon.svelte';
-  import AudioVisualizer from './lib/AudioVisualizer.svelte';
+  import MiniPlayer, { type MiniPlayerRefs } from './lib/MiniPlayer.svelte';
   import ArtistDirectory from './lib/ArtistDirectory.svelte';
   import ArtistAlbums from './lib/ArtistAlbums.svelte';
   import CustomSelect, { type SelectOption } from './lib/CustomSelect.svelte';
@@ -147,32 +148,37 @@
   import { registerAndroidBack } from './lib/android-back';
 
   type LibraryCategory = 'Hub' | 'Songs' | 'Albums' | 'Artists' | 'Playlists';
+  type SearchCategory = 'All' | 'Songs' | 'Albums' | 'Artists';
+  type SongSortChoice = TrackSort | 'played';
   type AlbumSort = 'title' | 'artist' | 'year' | 'tracks';
   type ArtistSort = 'name' | 'tracks' | 'albums';
   type PlaylistSort = 'name' | 'tracks' | 'recent';
   type SettingsPage = 'playback' | 'library' | 'backup';
 
   const PLAYLIST_PAGE_SIZE = 100;
-  const EQ_BAND_LABELS = ['60 Hz', '250 Hz', '1 kHz', '4 kHz', '12 kHz'];
+  const EQ_BAND_LABELS = ['60 hz', '250 hz', '1 khz', '4 khz', '12 khz'];
+  const EQ_BAND_SHORT = ['60', '250', '1k', '4k', '12k'];
+  const EQ_BAND_UNITS = ['hz', 'hz', 'khz', 'khz', 'khz'];
   const EQ_PRESETS: { name: string; bands: number[] }[] = [
-    { name: 'Flat', bands: [0, 0, 0, 0, 0] },
-    { name: 'Warm', bands: [3, 2, 0, -1, -2] },
-    { name: 'Acoustic', bands: [2, 1, 1, 2, 1] },
-    { name: 'Vocal', bands: [-2, 0, 3, 2, 0] },
-    { name: 'Bass', bands: [5, 3, 0, 0, 1] },
+    { name: 'flat', bands: [0, 0, 0, 0, 0] },
+    { name: 'warm', bands: [3, 2, 0, -1, -2] },
+    { name: 'acoustic', bands: [2, 1, 1, 2, 1] },
+    { name: 'vocal', bands: [-2, 0, 3, 2, 0] },
+    { name: 'bass', bands: [5, 3, 0, 0, 1] },
   ];
   const SLEEP_PRESETS = [10, 20, 30, 45, 60];
   const COVER_PRESETS: { value: string; label: string }[] = [
-    { value: 'default', label: 'Album art' },
-    { value: 'mote', label: 'MOTE mark' },
-    { value: 'charcoal', label: 'Charcoal' },
-    { value: 'ivory', label: 'Ivory' },
+    { value: 'default', label: 'album art' },
+    { value: 'mote', label: 'mote mark' },
+    { value: 'charcoal', label: 'charcoal' },
+    { value: 'ivory', label: 'ivory' },
   ];
-  const nativeOnlyNotice = 'This action is available in the installed MOTE Android app.';
+  const nativeOnlyNotice = 'this action is available in the installed mote android app.';
 
-  // Navigation & View State
+  // Navigation & View State (Always opens on Home; Library opens on Hub with 4 tiles; Now Playing is a separate full-screen destination)
   let tab = $state<Tab>('Home');
   let libraryCategory = $state<LibraryCategory>('Hub');
+  let nowPlayingOpen = $state(false);
   let settings = $state(false);
   let settingsPage = $state<SettingsPage | null>(null);
   let tabPageEnter = $state(false);
@@ -188,6 +194,8 @@
   let onboardingOpen = $state(typeof localStorage !== 'undefined' && localStorage.getItem('mote-onboarded') !== 'true');
   let onboardingScanDone = $state(false);
   let onboardingError = $state('');
+  let initialScanDone = $state(typeof localStorage !== 'undefined' && localStorage.getItem('mote-initial-scan-done') === 'true');
+  let autoSyncInFlight = false;
 
   $effect(() => {
     if (typeof document === 'undefined') return;
@@ -204,11 +212,10 @@
     const h = new Date().getHours();
     if (h >= 5 && h < 12) return 'good morning';
     if (h >= 12 && h < 17) return 'good afternoon';
-    if (h >= 17 && h < 22) return 'good evening';
-    return 'good night';
+    return 'good evening';
   }
 
-  // Browser Preview Audio Engine & Real-Time Spectrum Sampler
+  // Browser Preview Audio Engine
   let browserAudioInput = $state<HTMLInputElement | null>(null);
   let previewAudio: HTMLAudioElement | null = null;
   let previewAudioUrls = new Map<number, string>();
@@ -221,10 +228,6 @@
   let previewShuffleCursor = -1;
   let previewRepeatMode: PlaybackState['repeatMode'] = 'off';
   let previewShuffle = false;
-  let previewAudioCtx: AudioContext | null = null;
-  let previewAnalyser: AnalyserNode | null = null;
-  let previewSpectrum = $state<number[] | null>(null);
-  let spectrumFrameId = 0;
 
   // Playback State
   let playback = $state<PlaybackState | null>(null);
@@ -250,13 +253,10 @@
     }, 3200);
   }
 
-  // Shared-Element Transition Refs (Mini Player -> Home Player)
-  let miniArtEl = $state<HTMLElement | null>(null);
-  let miniLabelEl = $state<HTMLElement | null>(null);
-  let miniPlayEl = $state<HTMLElement | null>(null);
-  let homeArtEl = $state<HTMLElement | null>(null);
-  let homeMetaEl = $state<HTMLElement | null>(null);
-  let homePlayEl = $state<HTMLElement | null>(null);
+  // Shared-Element Transition Refs (Mini Player -> Full Now Playing Screen)
+  let nowPlayingArtEl = $state<HTMLElement | null>(null);
+  let nowPlayingMetaEl = $state<HTMLElement | null>(null);
+  let nowPlayingPlayEl = $state<HTMLElement | null>(null);
 
   // Clean titles / subtitles for current playback
   const displayTrackTitle = $derived.by(() => {
@@ -278,6 +278,59 @@
       return songs.find(t => t.id === pid) ?? null;
     }
     return null;
+  });
+
+  // Featured track for Home -> "Continue listening" (single featured item)
+  const continueListeningTrack = $derived.by(() => {
+    return currentPlayingLibraryTrack ?? recentlyPlayed[0] ?? songs[0] ?? null;
+  });
+
+  // Deduplicated "Recently played" list for Home (excludes the featured continue-listening track so it never duplicates on Home)
+  const homeRecentTracks = $derived.by(() => {
+    const featuredId = continueListeningTrack?.id ?? null;
+    const seen = new Set<number>();
+    if (featuredId !== null) seen.add(featuredId);
+    const list: LibraryTrack[] = [];
+    for (const track of [...recentlyPlayed, ...songs]) {
+      if (!seen.has(track.id)) {
+        seen.add(track.id);
+        list.push(track);
+        if (list.length >= 5) break;
+      }
+    }
+    return list;
+  });
+
+  // Optional "Recently added" albums on Home — only distinct albums not already shown in Continue Listening / Recently Played above
+  const homeRecentAlbums = $derived.by(() => {
+    if (!albums.length) return [];
+    const shownTrackIds = new Set<number>();
+    if (continueListeningTrack) shownTrackIds.add(continueListeningTrack.id);
+    for (const t of homeRecentTracks) shownTrackIds.add(t.id);
+    return albums.filter(a => a.coverTrackId === null || !shownTrackIds.has(a.coverTrackId)).slice(0, 8);
+  });
+
+  // Ambient editorial subtitle under Home greeting
+  const homeAmbientSubtitle = $derived.by(() => {
+    const totalTracks = libraryStatsData?.trackCount ?? songs.length;
+    if (totalTracks <= 0) return 'sound, without noise.';
+    const parts: string[] = [`${totalTracks} ${totalTracks === 1 ? 'song' : 'songs'}`];
+    const totalAlbums = libraryStatsData?.albumCount ?? albums.length;
+    if (totalAlbums > 0) {
+      parts.push(`${totalAlbums} ${totalAlbums === 1 ? 'album' : 'albums'}`);
+    }
+    const totalDuration = libraryStatsData?.totalDurationMs ?? songs.reduce((acc, s) => acc + (s.durationMs ?? 0), 0);
+    if (totalDuration >= 60_000) {
+      parts.push(formatLibraryDuration(totalDuration));
+    }
+    return parts.join(' · ');
+  });
+
+  // Automatically close Now Playing if active playback stops/clears completely
+  $effect(() => {
+    if (nowPlayingOpen && !playback?.hasTrack) {
+      nowPlayingOpen = false;
+    }
   });
 
   // Resolve and crossfade Home artwork over 350ms
@@ -328,10 +381,30 @@
     return () => { cancelled = true; };
   });
 
-  // Home artwork swipe left/right to skip track
+  // Artwork swipe left/right to skip track + double-tap / double-click to like (favorite)
   let artSwipeStartX = 0;
   let artSwipeStartY = 0;
   let artSwiping = false;
+  let artLastTapAt = 0;
+  let artLastTapX = 0;
+  let artLastTapY = 0;
+  let coverLikeBurst = $state<'like' | 'unlike' | null>(null);
+  let coverLikeBurstTimer: number | null = null;
+
+  function triggerCoverDoubleTapLike() {
+    const track = currentPlayingLibraryTrack;
+    if (!track) return;
+    const willBeFavorite = !track.favorite;
+    triggerHaptic(16);
+    void favoriteSong(track);
+    coverLikeBurst = willBeFavorite ? 'like' : 'unlike';
+    if (coverLikeBurstTimer !== null) window.clearTimeout(coverLikeBurstTimer);
+    coverLikeBurstTimer = window.setTimeout(() => {
+      coverLikeBurst = null;
+      coverLikeBurstTimer = null;
+    }, 620);
+  }
+
   function onArtPointerDown(e: PointerEvent) {
     if (!playback?.hasTrack || !e.isPrimary) return;
     artSwipeStartX = e.clientX;
@@ -343,6 +416,19 @@
     artSwiping = false;
     const dx = e.clientX - artSwipeStartX;
     const dy = e.clientY - artSwipeStartY;
+    if (Math.abs(dx) < 16 && Math.abs(dy) < 16) {
+      const now = performance.now();
+      if (now - artLastTapAt <= 320 && Math.hypot(e.clientX - artLastTapX, e.clientY - artLastTapY) <= 44) {
+        artLastTapAt = 0;
+        triggerCoverDoubleTapLike();
+      } else {
+        artLastTapAt = now;
+        artLastTapX = e.clientX;
+        artLastTapY = e.clientY;
+      }
+      return;
+    }
+    artLastTapAt = 0;
     if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
     const goNext = rtl ? dx > 0 : dx < 0;
@@ -436,6 +522,7 @@
   let moreSongs = $state(false);
   let songsFilterFavorites = $state(false);
   let sort = $state<TrackSort>(readSortPreference());
+  let songSortChoice = $state<SongSortChoice>(readSortPreference());
   let libraryBusy = $state(false);
   let libraryInitialized = $state(false);
   let libraryMessage = $state('');
@@ -496,9 +583,16 @@
     return list;
   });
 
-  const displayedSongs = $derived(songsFilterFavorites ? songs.filter(s => s.favorite) : songs);
+  const displayedSongs = $derived.by(() => {
+    if (songSortChoice === 'played' && recentlyPlayed.length > 0) {
+      const recentIds = new Set(recentlyPlayed.map(r => r.id));
+      const base = [...recentlyPlayed, ...songs.filter(s => !recentIds.has(s.id))];
+      return songsFilterFavorites ? base.filter(s => s.favorite) : base;
+    }
+    return songsFilterFavorites ? songs.filter(s => s.favorite) : songs;
+  });
 
-  // Library Category Sliding Indicator
+  // Library Category Sliding Indicator & Horizontal Swipe Navigation
   const subCategories: { id: Exclude<LibraryCategory, 'Hub'>; label: string }[] = [
     { id: 'Songs', label: 'songs' },
     { id: 'Albums', label: 'albums' },
@@ -507,8 +601,44 @@
   ];
   const activeSubCategoryIndex = $derived(Math.max(0, subCategories.findIndex(c => c.id === libraryCategory)));
 
+  let libSwipeStartX = 0;
+  let libSwipeStartY = 0;
+  let libSwipeActive = false;
+
+  function onLibraryPointerDown(e: PointerEvent) {
+    if (!e.isPrimary || libraryCategory === 'Hub' || selectedAlbum || selectedArtist || selectedPlaylist) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [role="listbox"], .custom-select, .song-actions')) return;
+    libSwipeStartX = e.clientX;
+    libSwipeStartY = e.clientY;
+    libSwipeActive = true;
+  }
+
+  function onLibraryPointerUp(e: PointerEvent) {
+    if (!libSwipeActive) return;
+    libSwipeActive = false;
+    if (libraryCategory === 'Hub' || selectedAlbum || selectedArtist || selectedPlaylist) return;
+    const dx = e.clientX - libSwipeStartX;
+    const dy = e.clientY - libSwipeStartY;
+    if (Math.abs(dx) < 52 || Math.abs(dx) <= Math.abs(dy) * 1.35) return;
+    const currentIndex = subCategories.findIndex(c => c.id === libraryCategory);
+    if (currentIndex < 0) return;
+    const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
+    const step = (rtl ? dx > 0 : dx < 0) ? 1 : -1;
+    const nextIndex = currentIndex + step;
+    if (nextIndex >= 0 && nextIndex < subCategories.length) {
+      triggerHaptic(8);
+      void openLibraryCategory(subCategories[nextIndex].id);
+    }
+  }
+
+  function onLibraryPointerCancel() {
+    libSwipeActive = false;
+  }
+
   // Search State
   let query = $state('');
+  let searchCategory = $state<SearchCategory>('All');
   let searchInput = $state<HTMLInputElement>();
   let searchComposing = $state(false);
   let searchBusy = $state(false);
@@ -519,6 +649,7 @@
   let searchPlaylistMatches = $state<Playlist[]>([]);
   let moreSearch = $state(false);
   let searchSequence = 0;
+  const searchCategories: SearchCategory[] = ['All', 'Songs', 'Albums', 'Artists'];
 
   function normalizeSearchText(value: string) {
     return value.normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase();
@@ -624,12 +755,105 @@
   let restoreCompleted = $state(false);
   let restoreFileRevision = $state(0);
 
-  // Navigation helpers & Mini Player -> Full Player shared-element expansion (450ms)
+  // Navigation helpers & Mini Player -> Full Now Playing shared-element expansion (450ms)
+  interface NavSnapshot {
+    tab: Tab;
+    libraryCategory: LibraryCategory;
+    selectedAlbum: LibraryAlbum | null;
+    selectedArtist: LibraryArtist | null;
+    selectedPlaylist: Playlist | null;
+  }
+  let navHistory: NavSnapshot[] = [];
+  let settingsReturnToNowPlaying = false;
+
+  function captureNavSnapshot(): NavSnapshot {
+    return {
+      tab,
+      libraryCategory,
+      selectedAlbum,
+      selectedArtist,
+      selectedPlaylist,
+    };
+  }
+
+  function isSameNavSnapshot(a: NavSnapshot, b: NavSnapshot): boolean {
+    return (
+      a.tab === b.tab &&
+      a.libraryCategory === b.libraryCategory &&
+      (a.selectedAlbum?.title ?? null) === (b.selectedAlbum?.title ?? null) &&
+      (a.selectedAlbum?.artist ?? null) === (b.selectedAlbum?.artist ?? null) &&
+      (a.selectedArtist?.name ?? null) === (b.selectedArtist?.name ?? null) &&
+      (a.selectedPlaylist?.id ?? null) === (b.selectedPlaylist?.id ?? null)
+    );
+  }
+
+  function pushNavSnapshot() {
+    const snap = captureNavSnapshot();
+    const last = navHistory[navHistory.length - 1];
+    if (!last || !isSameNavSnapshot(last, snap)) {
+      navHistory = [...navHistory.slice(-23), snap];
+    }
+  }
+
+  function popNavSnapshot(): boolean {
+    while (navHistory.length > 0) {
+      const prev = navHistory[navHistory.length - 1];
+      navHistory = navHistory.slice(0, -1);
+      if (!isSameNavSnapshot(prev, captureNavSnapshot())) {
+        tab = prev.tab;
+        libraryCategory = prev.libraryCategory;
+        selectedAlbum = prev.selectedAlbum;
+        selectedArtist = prev.selectedArtist;
+        selectedPlaylist = prev.selectedPlaylist;
+        coverPickerOpen = false;
+        if (prev.selectedAlbum) {
+          void openAlbum(prev.selectedAlbum, false);
+        } else if (prev.selectedArtist) {
+          void openArtist(prev.selectedArtist, false);
+        } else if (prev.selectedPlaylist) {
+          void openPlaylist(prev.selectedPlaylist, false);
+        } else if (prev.tab === 'Library' && prev.libraryCategory !== 'Hub') {
+          void openLibraryCategory(prev.libraryCategory, false);
+        } else if (prev.tab === 'Home' || (prev.tab === 'Library' && prev.libraryCategory === 'Hub')) {
+          void loadRecentlyPlayed();
+        }
+        contentElement?.scrollTo({ top: 0, behavior: 'auto' });
+        return true;
+      }
+    }
+    return false;
+  }
+
   function switchTab(next: Tab) {
-    if (next === tab && !settings) return;
+    nowPlayingOpen = false;
     settings = false;
+    settingsReturnToNowPlaying = false;
+    if (next === 'Library' && tab === 'Library' && libraryCategory !== 'Hub') {
+      pushNavSnapshot();
+      selectedAlbum = null;
+      selectedArtist = null;
+      selectedPlaylist = null;
+      coverPickerOpen = false;
+      libraryCategory = 'Hub';
+      void loadRecentlyPlayed();
+      contentElement?.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    if (next === tab) return;
+    if (next === 'Home') {
+      navHistory = [];
+    } else {
+      pushNavSnapshot();
+    }
     tab = next;
-    if (tab === 'Library' && libraryCategory === 'Hub') {
+    if (tab === 'Home') {
+      void loadRecentlyPlayed();
+    } else if (tab === 'Library') {
+      libraryCategory = 'Hub';
+      selectedAlbum = null;
+      selectedArtist = null;
+      selectedPlaylist = null;
+      coverPickerOpen = false;
       void loadRecentlyPlayed();
     } else if (tab === 'Search') {
       void tick().then(() => searchInput?.focus({ preventScroll: true }));
@@ -648,32 +872,34 @@
     });
   }
 
-  async function expandMiniPlayer() {
+  async function expandMiniPlayer(refs?: MiniPlayerRefs) {
     if (!playback?.hasTrack) return;
-    const artRect = miniArtEl?.getBoundingClientRect() ?? null;
-    const artRadius = miniArtEl ? getComputedStyle(miniArtEl).borderRadius : '12px';
-    const labelRect = miniLabelEl?.getBoundingClientRect() ?? null;
-    const playRect = miniPlayEl?.getBoundingClientRect() ?? null;
-    const playRadius = miniPlayEl ? getComputedStyle(miniPlayEl).borderRadius : '50%';
+    const artRect = refs?.artEl?.getBoundingClientRect() ?? null;
+    const artRadius = refs?.artEl ? getComputedStyle(refs.artEl).borderRadius : '12px';
+    const labelRect = refs?.labelEl?.getBoundingClientRect() ?? null;
+    const playRect = refs?.playEl?.getBoundingClientRect() ?? null;
+    const playRadius = refs?.playEl ? getComputedStyle(refs.playEl).borderRadius : '50%';
 
     settings = false;
-    tab = 'Home';
+    nowPlayingOpen = true;
     await tick();
-    contentElement?.scrollTo({ top: 0, behavior: 'auto' });
 
     if (motionReduced || documentHidden) return;
-    if (artRect && homeArtEl) {
-      animateSharedRect(artRect, homeArtEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: artRadius });
+    if (artRect && nowPlayingArtEl) {
+      animateSharedRect(artRect, nowPlayingArtEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: artRadius });
     }
-    if (labelRect && homeMetaEl) {
-      animateSharedRect(labelRect, homeMetaEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: '8px' });
+    if (labelRect && nowPlayingMetaEl) {
+      animateSharedRect(labelRect, nowPlayingMetaEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: '8px' });
     }
-    if (playRect && homePlayEl) {
-      animateSharedRect(playRect, homePlayEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: playRadius });
+    if (playRect && nowPlayingPlayEl) {
+      animateSharedRect(playRect, nowPlayingPlayEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: playRadius });
     }
   }
 
-  async function openLibraryCategory(cat: Exclude<LibraryCategory, 'Hub'>) {
+  async function openLibraryCategory(cat: Exclude<LibraryCategory, 'Hub'>, recordHistory = true) {
+    if (recordHistory && (tab !== 'Library' || libraryCategory === 'Hub' || selectedAlbum || selectedArtist || selectedPlaylist)) {
+      pushNavSnapshot();
+    }
     libraryCategory = cat;
     selectedAlbum = null;
     selectedArtist = null;
@@ -696,6 +922,9 @@
       if (revision !== favoriteRevision) return;
       songs = append ? [...songs, ...page] : page;
       moreSongs = page.length === 100;
+      if (songs.length > 0 && !initialScanDone) {
+        markInitialScanComplete();
+      }
     } catch (error) {
       libraryMessage = String(error);
     } finally {
@@ -772,7 +1001,8 @@
     }
   }
 
-  async function openAlbum(album: LibraryAlbum) {
+  async function openAlbum(album: LibraryAlbum, recordHistory = true) {
+    if (recordHistory) pushNavSnapshot();
     const rev = ++collectionDetailRevision;
     selectedArtist = null;
     selectedPlaylist = null;
@@ -793,7 +1023,8 @@
     }
   }
 
-  async function openArtist(artist: LibraryArtist) {
+  async function openArtist(artist: LibraryArtist, recordHistory = true) {
+    if (recordHistory) pushNavSnapshot();
     const rev = ++collectionDetailRevision;
     selectedAlbum = null;
     selectedPlaylist = null;
@@ -832,7 +1063,8 @@
     }
   }
 
-  async function openPlaylist(playlist: Playlist) {
+  async function openPlaylist(playlist: Playlist, recordHistory = true) {
+    if (recordHistory) pushNavSnapshot();
     const rev = ++playlistLoadRevision;
     selectedAlbum = null;
     selectedArtist = null;
@@ -940,6 +1172,37 @@
   }
 
   // Scanning & Folders
+  function markInitialScanComplete() {
+    initialScanDone = true;
+    try {
+      localStorage.setItem('mote-initial-scan-done', 'true');
+      localStorage.setItem('mote-onboarded', 'true');
+    } catch {}
+  }
+
+  async function runBackgroundStorageSync() {
+    if (!nativeAudioAvailable || !initialScanDone || scanning || autoSyncInFlight || removingFolderSourceId !== null || documentHidden) return;
+    autoSyncInFlight = true;
+    try {
+      const [mediaCount] = await Promise.all([
+        autoSyncLibrary().catch(() => null),
+        rescanRegisteredFolders().catch(() => 0),
+      ]);
+      if (mediaCount !== null) {
+        const prevTopId = songs[0]?.id;
+        const prevLen = songs.length;
+        await loadSongs();
+        if (songs.length !== prevLen || songs[0]?.id !== prevTopId) {
+          albums = await getAlbums().catch(() => albums);
+          artists = await getArtists().catch(() => artists);
+          void loadStats();
+        }
+      }
+    } finally {
+      autoSyncInFlight = false;
+    }
+  }
+
   async function scanMusic() {
     if (!nativeAudioAvailable) {
       libraryMessage = nativeOnlyNotice;
@@ -949,6 +1212,7 @@
     if (scanning || removingFolderSourceId !== null) return;
     scanning = true;
     libraryMessage = '';
+    onboardingError = '';
     try {
       const count = await scanLibrary();
       await Promise.allSettled([loadSongs(), loadRecentlyPlayed(), loadStats()]);
@@ -956,7 +1220,12 @@
         albums = await getAlbums().catch(() => albums);
         artists = await getArtists().catch(() => artists);
       }
-      if (!onboardingOpen) {
+      if (count > 0 || songs.length > 0) {
+        markInitialScanComplete();
+      }
+      if (onboardingOpen) {
+        onboardingScanDone = true;
+      } else {
         settings = false;
         tab = 'Library';
         libraryCategory = 'Songs';
@@ -964,6 +1233,7 @@
       if (count === 0) libraryMessage = songs.length ? 'No new audio files found.' : 'No local music found on this device.';
     } catch (error) {
       libraryMessage = String(error);
+      if (onboardingOpen) onboardingError = libraryMessage;
     } finally {
       scanning = false;
     }
@@ -978,6 +1248,7 @@
     if (scanning || removingFolderSourceId !== null) return;
     scanning = true;
     libraryMessage = '';
+    onboardingError = '';
     try {
       const count = await scanFolder();
       if (count === null || count === undefined) return;
@@ -986,7 +1257,12 @@
         albums = await getAlbums().catch(() => albums);
         artists = await getArtists().catch(() => artists);
       }
-      if (!onboardingOpen) {
+      if (count > 0 || songs.length > 0) {
+        markInitialScanComplete();
+      }
+      if (onboardingOpen) {
+        onboardingScanDone = true;
+      } else {
         settings = false;
         tab = 'Library';
         libraryCategory = 'Songs';
@@ -994,6 +1270,7 @@
       libraryMessage = count === 0 ? 'No audio files found in that folder.' : `Added ${count} audio files.`;
     } catch (error) {
       libraryMessage = String(error);
+      if (onboardingOpen) onboardingError = libraryMessage;
     } finally {
       scanning = false;
     }
@@ -1052,6 +1329,8 @@
       albums = [];
       artists = [];
       recentlyPlayed = [];
+      initialScanDone = false;
+      try { localStorage.removeItem('mote-initial-scan-done'); } catch {}
       await scanMusic();
     } catch (error) {
       playerError = String(error);
@@ -1193,8 +1472,6 @@
       }
       try {
         if (previewAudio.paused) {
-          ensureBrowserAnalyser();
-          if (previewAudioCtx?.state === 'suspended') await previewAudioCtx.resume();
           await previewAudio.play();
         } else {
           previewAudio.pause();
@@ -1675,12 +1952,84 @@
     try {
       await setAudioEqualizer(audioLabEnabled, audioLabBands);
       await setUserPreference('audio-lab-eq', JSON.stringify({ enabled: audioLabEnabled, bandsDb: audioLabBands }));
-      audioLabMessage = audioLabEnabled ? 'Equalizer active.' : 'Equalizer off.';
+      audioLabMessage = audioLabEnabled ? 'equalizer active.' : 'equalizer off.';
     } catch (error) {
       audioLabMessage = String(error);
     } finally {
       audioLabBusy = false;
     }
+  }
+
+  function eqPoints(bands: number[]) {
+    const xs = [26, 93, 160, 227, 294];
+    return bands.map((db, i) => ({
+      x: xs[i] ?? 160,
+      y: 44 - (Math.max(-12, Math.min(12, db)) / 12) * 30,
+    }));
+  }
+
+  function eqCurvePath(bands: number[]) {
+    const pts = eqPoints(bands);
+    if (!pts.length) return '';
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function eqAreaPath(bands: number[]) {
+    const pts = eqPoints(bands);
+    if (!pts.length) return '';
+    return `${eqCurvePath(bands)} L ${pts[pts.length - 1].x.toFixed(1)} 84 L ${pts[0].x.toFixed(1)} 84 Z`;
+  }
+
+  let activeEqFaderIndex: number | null = null;
+
+  function updateEqFaderFromPointer(index: number, trackEl: HTMLElement, clientY: number) {
+    const rect = trackEl.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    const rawDb = -12 + ratio * 24;
+    const snapped = Math.round(rawDb * 2) / 2;
+    const clamped = Math.max(-12, Math.min(12, snapped));
+    audioLabBands = audioLabBands.map((v, i) => (i === index ? clamped : v));
+  }
+
+  function onEqFaderDown(index: number, e: PointerEvent) {
+    if (!nativeAudioAvailable || !audioLabEnabled) return;
+    const trackEl = e.currentTarget as HTMLElement;
+    activeEqFaderIndex = index;
+    trackEl.setPointerCapture?.(e.pointerId);
+    updateEqFaderFromPointer(index, trackEl, e.clientY);
+  }
+
+  function onEqFaderMove(index: number, e: PointerEvent) {
+    if (activeEqFaderIndex !== index) return;
+    updateEqFaderFromPointer(index, e.currentTarget as HTMLElement, e.clientY);
+  }
+
+  function onEqFaderUp(index: number, e: PointerEvent) {
+    if (activeEqFaderIndex !== index) return;
+    activeEqFaderIndex = null;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    triggerHaptic(6);
+    void saveAudioLab();
+  }
+
+  function resetEqBand(index: number) {
+    if (!nativeAudioAvailable || !audioLabEnabled) return;
+    audioLabBands = audioLabBands.map((v, i) => (i === index ? 0 : v));
+    triggerHaptic(8);
+    void saveAudioLab();
   }
 
   // Backups
@@ -1839,41 +2188,6 @@
     });
   }
 
-  function ensureBrowserAnalyser() {
-    if (previewAnalyser || !previewAudio || typeof AudioContext === 'undefined') return;
-    try {
-      const ctx = new AudioContext();
-      const src = ctx.createMediaElementSource(previewAudio);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
-      analyser.smoothingTimeConstant = 0.78;
-      src.connect(analyser);
-      analyser.connect(ctx.destination);
-      previewAudioCtx = ctx;
-      previewAnalyser = analyser;
-    } catch {}
-  }
-
-  $effect(() => {
-    const active = !nativeAudioAvailable && playback?.playing && tab === 'Home' && !settings && !motionReduced && !documentHidden && !!previewAnalyser;
-    if (!active) {
-      if (spectrumFrameId) { cancelAnimationFrame(spectrumFrameId); spectrumFrameId = 0; }
-      previewSpectrum = null;
-      return;
-    }
-    const bins = new Uint8Array(previewAnalyser!.frequencyBinCount);
-    const sample = () => {
-      previewAnalyser?.getByteFrequencyData(bins);
-      const step = Math.max(1, Math.floor(bins.length / 5));
-      previewSpectrum = [0, 1, 2, 3, 4].map(i => (bins[Math.min(bins.length - 1, i * step + 1)] ?? 0) / 255);
-      spectrumFrameId = requestAnimationFrame(sample);
-    };
-    spectrumFrameId = requestAnimationFrame(sample);
-    return () => {
-      if (spectrumFrameId) { cancelAnimationFrame(spectrumFrameId); spectrumFrameId = 0; }
-    };
-  });
-
   async function importBrowserAudio(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const files = Array.from(input.files ?? []);
@@ -1929,6 +2243,10 @@
     previewQueueIndex = idx;
     resetPreviewOrder(idx);
     await startBrowserPreviewQueueIndex(idx);
+    const chosen = queue[idx];
+    if (chosen) {
+      recentlyPlayed = [chosen, ...recentlyPlayed.filter(t => t.id !== chosen.id)].slice(0, 12);
+    }
   }
 
   async function startBrowserPreviewQueueIndex(index: number) {
@@ -1939,10 +2257,8 @@
     previewAudio.pause();
     previewAudio.src = url;
     previewAudio.currentTime = 0;
-    ensureBrowserAnalyser();
     applyPlaybackSnapshot(browserPreviewSnapshot());
     try {
-      if (previewAudioCtx?.state === 'suspended') await previewAudioCtx.resume();
       await previewAudio.play();
     } catch (error) {
       playerError = String(error);
@@ -1951,7 +2267,24 @@
   }
 
   // Android Back & Hardware Navigation
+  function closeOpenInlinePopovers(): boolean {
+    if (typeof document === 'undefined') return false;
+    let closed = false;
+    const openDetails = document.querySelectorAll<HTMLDetailsElement>('details.song-actions[open]');
+    openDetails.forEach((el) => {
+      el.open = false;
+      closed = true;
+    });
+    const openSelects = document.querySelectorAll<HTMLButtonElement>('button.custom-select-trigger.open');
+    openSelects.forEach((btn) => {
+      btn.click();
+      closed = true;
+    });
+    return closed;
+  }
+
   function handleBackAction(): boolean {
+    if (closeOpenInlinePopovers()) return true;
     if (deleteTargetTrack) { deleteTargetTrack = null; return true; }
     if (restoreOpen) { restoreOpen = false; return true; }
     if (backupJsonModalOpen) { backupJsonModalOpen = false; return true; }
@@ -1962,9 +2295,30 @@
     if (queueOpen) { closeQueue(); return true; }
     if (menuSheetOpen) { menuSheetOpen = false; return true; }
     if (onboardingOpen) { onboardingOpen = false; try { localStorage.setItem('mote-onboarded', 'true'); } catch {} return true; }
+    if (coverPickerOpen) { coverPickerOpen = false; return true; }
     if (settings) {
-      if (settingsPage) settingsPage = null;
-      else settings = false;
+      if (settingsPage === 'playback' && settingsReturnToNowPlaying) {
+        settingsPage = null;
+        settings = false;
+        settingsReturnToNowPlaying = false;
+        if (playback?.hasTrack) nowPlayingOpen = true;
+      } else if (settingsPage) {
+        settingsPage = null;
+      } else {
+        settings = false;
+        if (settingsReturnToNowPlaying) {
+          settingsReturnToNowPlaying = false;
+          if (playback?.hasTrack) nowPlayingOpen = true;
+        }
+      }
+      return true;
+    }
+    if (nowPlayingOpen) { nowPlayingOpen = false; return true; }
+    if (tab === 'Search' && query) {
+      query = '';
+      return true;
+    }
+    if (popNavSnapshot()) {
       return true;
     }
     if (tab === 'Library') {
@@ -1984,7 +2338,6 @@
       return true;
     }
     if (tab === 'Search') {
-      if (query) { query = ''; return true; }
       tab = 'Home';
       return true;
     }
@@ -1999,6 +2352,7 @@
       documentHidden = document.hidden;
       if (!document.hidden && nativeAudioAvailable) {
         void syncPlaybackHistory().catch(() => {}).then(() => refreshPlayback(true));
+        void runBackgroundStorageSync();
       }
     };
     const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2007,7 +2361,7 @@
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('visibilitychange', onVisibilityChange);
     motionPref.addEventListener('change', onMotionPrefChange);
-    const unlistenBack = nativeAudioAvailable ? registerAndroidBack(handleBackAction) : null;
+    const unlistenBack = registerAndroidBack(handleBackAction);
 
     if (!nativeAudioAvailable) {
       libraryInitialized = true;
@@ -2027,7 +2381,6 @@
         previewAudio?.removeEventListener('play', sync);
         previewAudio?.removeEventListener('pause', sync);
         previewAudio?.removeEventListener('ended', ended);
-        previewAudioCtx?.close().catch(() => {});
         previewAudio = null;
         window.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -2039,15 +2392,19 @@
     void loadAudioLabPreference();
     void loadPlaylistCoverPreferences();
     void syncFolderGrants().catch(() => {});
-    void loadSongs();
+    void loadSongs().then(() => runBackgroundStorageSync());
     void loadRecentlyPlayed();
+    void getAlbums().then(res => { albums = res; moreAlbums = res.length === 100; }).catch(() => {});
     void loadStats();
     void refreshPlaylists().catch(() => {});
     void syncPlaybackHistory().catch(() => {}).then(() => refreshPlayback(true));
 
     const pollPlayback = window.setInterval(() => void refreshPlayback(), 1000);
     const pollHistory = window.setInterval(() => {
-      if (!documentHidden) void syncPlaybackHistory().catch(() => {});
+      if (!documentHidden) {
+        void syncPlaybackHistory().catch(() => {});
+        void runBackgroundStorageSync();
+      }
     }, 15000);
 
     return () => {
@@ -2063,37 +2420,37 @@
   onDestroy(() => {
     if (artworkCrossfadeTimer !== null) window.clearTimeout(artworkCrossfadeTimer);
     if (queueNoticeTimer !== null) window.clearTimeout(queueNoticeTimer);
+    if (coverLikeBurstTimer !== null) window.clearTimeout(coverLikeBurstTimer);
     if (tabPageEnterFrame) window.cancelAnimationFrame(tabPageEnterFrame);
   });
 
   const sortSelectOptions: SelectOption[] = [
-    { value: 'recent', label: 'Recent' },
-    { value: 'title', label: 'Title' },
-    { value: 'artist', label: 'Artist' },
-    { value: 'album', label: 'Album' },
-    { value: 'duration', label: 'Duration' },
+    { value: 'recent', label: 'recently added' },
+    { value: 'played', label: 'recently played' },
+    { value: 'title', label: 'title' },
+    { value: 'artist', label: 'artist' },
   ];
 
   const albumSortOptions: SelectOption[] = [
-    { value: 'title', label: 'Title' },
-    { value: 'artist', label: 'Artist' },
-    { value: 'year', label: 'Year' },
-    { value: 'tracks', label: 'Songs' },
+    { value: 'title', label: 'title' },
+    { value: 'artist', label: 'artist' },
+    { value: 'year', label: 'year' },
+    { value: 'tracks', label: 'songs' },
   ];
 
   const artistSortOptions: SelectOption[] = [
-    { value: 'name', label: 'A–Z' },
-    { value: 'tracks', label: 'Most songs' },
-    { value: 'albums', label: 'Most albums' },
+    { value: 'name', label: 'a–z' },
+    { value: 'tracks', label: 'most songs' },
+    { value: 'albums', label: 'most albums' },
   ];
 
   const playlistSortOptions: SelectOption[] = [
-    { value: 'name', label: 'A–Z' },
-    { value: 'tracks', label: 'Songs' },
-    { value: 'recent', label: 'Newest' },
+    { value: 'name', label: 'a–z' },
+    { value: 'tracks', label: 'songs' },
+    { value: 'recent', label: 'newest' },
   ];
 
-  const hasMiniPlayer = $derived(tab !== 'Home' && !settings && !!playback?.hasTrack);
+  const hasMiniPlayer = $derived(!nowPlayingOpen && !settings && !!playback?.hasTrack);
 </script>
 
 <input
@@ -2141,7 +2498,7 @@
             type="button"
             class="icon-button-ghost"
             aria-label="Back"
-            onclick={() => { if (settingsPage) settingsPage = null; else settings = false; }}
+            onclick={() => handleBackAction()}
           >
             <ArrowLeft size={22} weight="regular" />
           </button>
@@ -2157,8 +2514,8 @@
           <div class="setting-card">
             <button type="button" class="toggle-row" onclick={() => settingsPage = 'playback'}>
               <div>
-                <strong>Equalizer</strong>
-                <small>{audioLabEnabled ? '5-band EQ active' : 'Off'}</small>
+                <strong>equalizer</strong>
+                <small>{audioLabEnabled ? '5-band eq active' : 'off'}</small>
               </div>
               <CaretRight size={16} weight="regular" />
             </button>
@@ -2172,8 +2529,8 @@
               }}
             >
               <div>
-                <strong>Tactile feedback</strong>
-                <small>Subtle vibration on playback controls</small>
+                <strong>tactile feedback</strong>
+                <small>subtle vibration on playback controls</small>
               </div>
               <span class="switch" class:on={hapticsEnabled} role="switch" aria-checked={hapticsEnabled}>
                 <span class="switch-knob"></span>
@@ -2188,8 +2545,8 @@
               }}
             >
               <div>
-                <strong>Reduce motion</strong>
-                <small>Disable continuous orbital &amp; transition motion</small>
+                <strong>reduce motion</strong>
+                <small>disable continuous orbital &amp; transition motion</small>
               </div>
               <span class="switch" class:on={userReducedMotion} role="switch" aria-checked={userReducedMotion}>
                 <span class="switch-knob"></span>
@@ -2208,15 +2565,15 @@
               void loadLibraryHealth();
             }}>
               <div>
-                <strong>Music sources &amp; index</strong>
-                <small>Folders, scan media, library health</small>
+                <strong>music sources &amp; index</strong>
+                <small>folders, scan media, library health</small>
               </div>
               <CaretRight size={16} weight="regular" />
             </button>
             <button type="button" class="toggle-row" onclick={() => settingsPage = 'backup'}>
               <div>
-                <strong>Backup &amp; restore</strong>
-                <small>Export or import favorites, playlists &amp; edits</small>
+                <strong>backup &amp; restore</strong>
+                <small>export or import favorites, playlists &amp; edits</small>
               </div>
               <CaretRight size={16} weight="regular" />
             </button>
@@ -2225,47 +2582,94 @@
 
         <div class="about">
           <MoteLogo size={28} showWordmark wordmarkSize={15} wordmarkBelow />
-          <p>Sound, without noise.</p>
-          <span>Version 1.0.0 · Offline player</span>
+          <p>sound, without noise.</p>
+          <span>version 1.0.0</span>
         </div>
 
       {:else if settingsPage === 'playback'}
         <section class="settings-section">
-          <div class="setting-card">
+          <div class="setting-card eq-card">
             <button
               type="button"
               class="toggle-row"
               onclick={() => { audioLabEnabled = !audioLabEnabled; void saveAudioLab(); }}
             >
               <div>
-                <strong>Enable 5-band equalizer</strong>
-                <small>Applied directly to Media3 audio output</small>
+                <strong>5-band equalizer</strong>
+                <small>{audioLabEnabled ? 'active on media3 audio output' : 'off · tap to enable'}</small>
               </div>
               <span class="switch" class:on={audioLabEnabled} role="switch" aria-checked={audioLabEnabled}>
                 <span class="switch-knob"></span>
               </span>
             </button>
-            <div class="eq-panel">
-              {#each audioLabBands as gain, index (index)}
-                <label class="eq-band">
-                  <span>{EQ_BAND_LABELS[index]}</span>
-                  <input
-                    type="range"
-                    min="-12"
-                    max="12"
-                    step="0.5"
-                    disabled={!audioLabEnabled || !nativeAudioAvailable}
-                    value={gain}
-                    oninput={(e) => {
-                      const next = Number((e.currentTarget as HTMLInputElement).value);
-                      audioLabBands = audioLabBands.map((v, i) => i === index ? next : v);
-                    }}
-                    onchange={saveAudioLab}
-                  />
-                  <span>{gain > 0 ? `+${gain}` : gain} dB</span>
-                </label>
-              {/each}
-              <div class="filter-pills" style="flex-wrap: wrap; margin-top: 6px;">
+
+            <div class="eq-panel" class:eq-dimmed={!audioLabEnabled || !nativeAudioAvailable}>
+              <!-- Live Frequency Response Curve -->
+              <div class="eq-curve-stage" aria-hidden="true">
+                <svg class="eq-curve-svg" viewBox="0 0 320 88" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#DCC4A5" stop-opacity="0.24" />
+                      <stop offset="100%" stop-color="#DCC4A5" stop-opacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="12" y1="14" x2="308" y2="14" stroke="#221F1B" stroke-width="1" />
+                  <line x1="12" y1="44" x2="308" y2="44" stroke="#2E2A25" stroke-width="1" stroke-dasharray="3 4" />
+                  <line x1="12" y1="74" x2="308" y2="74" stroke="#221F1B" stroke-width="1" />
+                  <path d={eqAreaPath(audioLabBands)} fill="url(#eqAreaGrad)" />
+                  <path d={eqCurvePath(audioLabBands)} fill="none" stroke="#DCC4A5" stroke-width="2" stroke-linecap="round" />
+                  {#each eqPoints(audioLabBands) as pt, i (i)}
+                    <circle cx={pt.x} cy={pt.y} r="3.5" fill="#F0E4D5" stroke="#151412" stroke-width="1.5" />
+                  {/each}
+                </svg>
+                <span class="eq-scale-label top">+12</span>
+                <span class="eq-scale-label mid">0 db</span>
+                <span class="eq-scale-label bot">-12</span>
+              </div>
+
+              <!-- 5 Vertical Hardware Faders -->
+              <div class="eq-faders">
+                {#each audioLabBands as gain, index (index)}
+                  {@const pct = ((gain + 12) / 24) * 100}
+                  {@const fillBottom = gain >= 0 ? 50 : pct}
+                  {@const fillHeight = Math.abs(pct - 50)}
+                  <div class="eq-fader-col">
+                    <span class="eq-db-readout" class:nonzero={gain !== 0}>
+                      {gain > 0 ? `+${gain}` : gain}
+                    </span>
+                    <div
+                      class="eq-fader-track"
+                      role="slider"
+                      tabindex={audioLabEnabled && nativeAudioAvailable ? 0 : -1}
+                      aria-label={EQ_BAND_LABELS[index]}
+                      aria-valuemin={-12}
+                      aria-valuemax={12}
+                      aria-valuenow={gain}
+                      onpointerdown={(e) => onEqFaderDown(index, e)}
+                      onpointermove={(e) => onEqFaderMove(index, e)}
+                      onpointerup={(e) => onEqFaderUp(index, e)}
+                      onpointercancel={(e) => onEqFaderUp(index, e)}
+                      ondblclick={() => resetEqBand(index)}
+                    >
+                      <span class="eq-fader-rail"></span>
+                      <span class="eq-fader-zero"></span>
+                      <span
+                        class="eq-fader-fill"
+                        style:bottom={`${fillBottom}%`}
+                        style:height={`${fillHeight}%`}
+                      ></span>
+                      <span class="eq-fader-thumb" style:bottom={`${pct}%`}></span>
+                    </div>
+                    <span class="eq-freq-label">
+                      <strong>{EQ_BAND_SHORT[index]}</strong>
+                      <small>{EQ_BAND_UNITS[index]}</small>
+                    </span>
+                  </div>
+                {/each}
+              </div>
+
+              <!-- Preset Pills -->
+              <div class="eq-presets-row">
                 {#each EQ_PRESETS as preset (preset.name)}
                   <button
                     type="button"
@@ -2278,6 +2682,7 @@
                   </button>
                 {/each}
               </div>
+
               {#if audioLabMessage}<p class="inline-message">{audioLabMessage}</p>{/if}
               {#if !nativeAudioAvailable}<p class="inline-message">{nativeOnlyNotice}</p>{/if}
             </div>
@@ -2288,33 +2693,35 @@
         <section class="settings-section">
           <h2>overview</h2>
           <div class="stats-grid">
-            <div class="stat-card"><strong>{libraryStatsData?.trackCount ?? songs.length}</strong><span>Songs</span></div>
-            <div class="stat-card"><strong>{libraryStatsData?.albumCount ?? albums.length}</strong><span>Albums</span></div>
-            <div class="stat-card"><strong>{libraryStatsData?.artistCount ?? artists.length}</strong><span>Artists</span></div>
-            <div class="stat-card"><strong>{libraryStatsData ? formatLibraryDuration(libraryStatsData.totalDurationMs) : '0m'}</strong><span>Duration</span></div>
+            <div class="stat-card"><strong>{libraryStatsData?.trackCount ?? songs.length}</strong><span>songs</span></div>
+            <div class="stat-card"><strong>{libraryStatsData?.albumCount ?? albums.length}</strong><span>albums</span></div>
+            <div class="stat-card"><strong>{libraryStatsData?.artistCount ?? artists.length}</strong><span>artists</span></div>
+            <div class="stat-card"><strong>{libraryStatsData ? formatLibraryDuration(libraryStatsData.totalDurationMs) : '0m'}</strong><span>duration</span></div>
           </div>
           {#if healthReport && healthReport.totalTracks > 0}
             <p class="inline-message">
-              Missing metadata: {healthReport.missingArtist} artist, {healthReport.missingAlbum} album, {healthReport.missingYear} year tags.
+              missing metadata: {healthReport.missingArtist} artist, {healthReport.missingAlbum} album, {healthReport.missingYear} year tags.
             </p>
           {/if}
           <div class="settings-actions-grid">
-            <button type="button" class="secondary-btn" disabled={scanning || !nativeAudioAvailable} onclick={scanMusic}>
-              <Scan size={16} weight="regular" /><span>Scan device</span>
-            </button>
+            {#if !initialScanDone}
+              <button type="button" class="secondary-btn" disabled={scanning || !nativeAudioAvailable} onclick={scanMusic}>
+                <Scan size={16} weight="regular" /><span>scan all music</span>
+              </button>
+            {/if}
             <button type="button" class="secondary-btn" disabled={scanning || !nativeAudioAvailable} onclick={scanFolderMusic}>
-              <FolderOpen size={16} weight="regular" /><span>Add folder</span>
+              <FolderOpen size={16} weight="regular" /><span>add folder</span>
             </button>
             <button type="button" class="secondary-btn" disabled={scanning || !nativeAudioAvailable} onclick={handleRescanFolders}>
-              <ArrowsClockwise size={16} weight="regular" /><span>Rescan folders</span>
+              <ArrowsClockwise size={16} weight="regular" /><span>rescan folders</span>
             </button>
             <button type="button" class="secondary-btn" disabled={!nativeAudioAvailable} onclick={handleClearHistory}>
-              <Trash size={16} weight="regular" /><span>Clear history</span>
+              <Trash size={16} weight="regular" /><span>clear history</span>
             </button>
           </div>
           <div style="margin-top: 12px;">
             <button type="button" class="danger-btn" disabled={!nativeAudioAvailable || scanning} onclick={handleRebuildIndex}>
-              Rebuild library index
+              rebuild library index
             </button>
           </div>
           {#if folderSources.length}
@@ -2333,7 +2740,7 @@
                       disabled={removingFolderSourceId === src.id}
                       onclick={() => removeFolderMusicSource(src)}
                     >
-                      Remove
+                      remove
                     </button>
                   </div>
                 {/each}
@@ -2350,10 +2757,10 @@
           <h2>export &amp; import</h2>
           <div class="settings-actions-grid">
             <button type="button" class="primary-btn" disabled={!nativeAudioAvailable || backupBusy} onclick={handleExportUserData}>
-              <DownloadSimple size={16} weight="regular" /><span>Export backup</span>
+              <DownloadSimple size={16} weight="regular" /><span>export backup</span>
             </button>
             <button type="button" class="secondary-btn" disabled={!nativeAudioAvailable || backupBusy} onclick={() => { restoreOpen = true; restoreCompleted = false; restoreMessage = ''; }}>
-              <UploadSimple size={16} weight="regular" /><span>Import backup</span>
+              <UploadSimple size={16} weight="regular" /><span>import backup</span>
             </button>
           </div>
           {#if backupMessage}<p class="inline-message">{backupMessage}</p>{/if}
@@ -2362,24 +2769,15 @@
       {/if}
 
     {:else if tab === 'Home'}
-      <!-- TAB 01: HOME (MAIN PLAYER SCREEN) -->
-      <div class="home-screen" style="display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;">
+      <!-- TAB 01: HOME (CALM MUSIC DASHBOARD — NEVER THE FULL NOW PLAYING SCREEN) -->
+      <div class="home-screen">
         <header class="home-header">
           <MoteLogo size={22} showWordmark wordmarkSize={15} />
           <div class="header-actions">
             <button
               type="button"
               class="icon-button-ghost"
-              class:active-icon={playback?.sleepTimerActive}
-              aria-label="Playback queue"
-              onclick={openQueue}
-            >
-              <Queue size={22} weight="regular" />
-            </button>
-            <button
-              type="button"
-              class="icon-button-ghost"
-              aria-label="Player options"
+              aria-label="Options"
               onclick={() => menuSheetOpen = true}
             >
               <DotsThreeVertical size={22} weight="bold" />
@@ -2387,145 +2785,260 @@
           </div>
         </header>
 
-        <section class="player-stage" aria-label="Now playing">
-          <div
-            class="player-art-frame"
-            class:idle={!playback?.hasTrack || !playerArtwork}
-            role="region"
-            aria-label="Current track artwork"
-            bind:this={homeArtEl}
-            onpointerdown={onArtPointerDown}
-            onpointerup={onArtPointerUp}
-            onpointercancel={onArtPointerCancel}
-          >
-            {#if playback?.hasTrack && playerArtwork}
-              {#if previousPlayerArtwork}
-                <img class="player-art-crossfade-prev" src={previousPlayerArtwork} alt="" />
-              {/if}
-              {#key playback.artworkKey}
-                <img
-                  class="player-art-image art-image"
-                  class:artwork-crossfade-in={!motionReduced}
-                  src={playerArtwork}
-                  alt={displayTrackTitle}
-                />
-              {/key}
-            {:else}
-              <BrandArtworkFallback
-                variant="hero"
-                seed={playback?.trackId ?? playback?.artworkKey ?? 'mote'}
-                playing={playback?.playing ?? false}
-                active={tab === 'Home' && !settings && !documentHidden}
-                motionReduced={motionReduced}
-              />
-            {/if}
-          </div>
-
-          <div class="player-meta" bind:this={homeMetaEl}>
-            <div class="player-meta-head">
-              <h1 class:idle-greeting={!playback?.hasTrack} dir="auto">{displayTrackTitle}</h1>
+        {#if continueListeningTrack || playback?.hasTrack}
+          <!-- C. Continue Listening (Single featured orbital editorial card) -->
+          <section aria-label="Continue listening">
+            <div class="section-heading">
+              <h2>continue listening</h2>
               {#if playback?.hasTrack}
-                <AudioVisualizer
-                  playing={playback.playing}
-                  active={tab === 'Home' && !settings && !documentHidden}
-                  spectrum={previewSpectrum}
-                  motionReduced={motionReduced}
-                />
+                <button
+                  type="button"
+                  class="section-heading-action"
+                  onclick={() => void expandMiniPlayer()}
+                >
+                  <span>player</span>
+                  <CaretRight size={14} weight="regular" />
+                </button>
               {/if}
             </div>
-            <p class:idle-tagline={!playback?.hasTrack} dir="auto">{displayTrackArtist}</p>
-          </div>
-
-          <ProgressBar
-            positionMs={playback?.positionMs ?? 0}
-            durationMs={playback?.durationMs ?? 0}
-            playing={playback?.playing ?? false}
-            active={tab === 'Home' && !settings && !documentHidden}
-            disabled={!playback?.hasTrack}
-            motionReduced={motionReduced}
-            onSeek={seekToMs}
-          />
-
-          <div class="player-controls">
-            <button
-              type="button"
-              class="player-mode"
-              aria-label="Shuffle"
-              aria-pressed={playback?.shuffleEnabled ?? false}
-              disabled={!playback?.hasTrack || shuffleBusy}
-              onclick={toggleShuffle}
-            >
-              <Shuffle size={20} weight="regular" />
-            </button>
-
-            <button
-              type="button"
-              class="player-skip"
-              aria-label="Previous track"
-              disabled={!playback?.hasTrack || !playback.hasPrevious}
-              onclick={() => skipTrack(false)}
-            >
-              <SkipBack size={22} weight="fill" />
-            </button>
-
-            <button
-              type="button"
-              class="player-main-control"
-              bind:this={homePlayEl}
-              aria-label={playback?.playing ? 'Pause' : 'Play'}
-              onclick={toggle}
-            >
-              <PlayPauseIcon playing={playback?.playing ?? false} size={24} {motionReduced} />
-            </button>
-
-            <button
-              type="button"
-              class="player-skip"
-              aria-label="Next track"
-              disabled={!playback?.hasTrack || !playback.hasNext}
-              onclick={() => skipTrack(true)}
-            >
-              <SkipForward size={22} weight="fill" />
-            </button>
-
-            <button
-              type="button"
-              class="player-mode"
-              aria-label="Repeat"
-              aria-pressed={!!playback && playback.repeatMode !== 'off'}
-              disabled={!playback?.hasTrack || repeatBusy}
-              onclick={toggleRepeat}
-            >
-              {#if playback?.repeatMode === 'one'}
-                <RepeatOnce size={20} weight="regular" />
-              {:else}
-                <Repeat size={20} weight="regular" />
-              {/if}
-            </button>
-          </div>
-
-          {#if !playback?.hasTrack && libraryInitialized && songs.length === 0}
-            <div class="idle-cta-row">
-              {#if nativeAudioAvailable}
-                <button type="button" class="primary-btn" disabled={scanning} onclick={scanMusic}>
-                  <Scan size={16} weight="regular" /><span>Find music</span>
+            {#if continueListeningTrack}
+              {@const isFeaturedCurrent = isCurrentTrack(continueListeningTrack)}
+              {@const featuredProgress = isFeaturedCurrent && playback && playback.durationMs > 0
+                ? Math.min(100, Math.max(0, (playback.positionMs / playback.durationMs) * 100))
+                : 0}
+              {@const featuredStatus = isFeaturedCurrent && playback?.playing
+                ? `now playing · ${formatTime(playback.positionMs)}`
+                : isFeaturedCurrent && playback && playback.positionMs > 0
+                  ? `resume · ${formatTime(playback.positionMs)} / ${formatTime(playback.durationMs)}`
+                  : (sanitizeTagText(continueListeningTrack.album) || continueListeningTrack.album || 'ready to play')}
+              <div class="continue-card" class:is-playing={isFeaturedCurrent && (playback?.playing ?? false)}>
+                <svg class="continue-orbital-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                  <circle cx="88" cy="60" r="46" stroke="currentColor" stroke-width="1" stroke-dasharray="190 90" stroke-linecap="round" />
+                  <circle cx="88" cy="60" r="28" stroke="currentColor" stroke-width="1" opacity="0.55" />
+                  <circle cx="42" cy="60" r="2.5" fill="currentColor" />
+                </svg>
+                <button
+                  type="button"
+                  class="continue-main"
+                  onclick={() => {
+                    if (isFeaturedCurrent && playback?.hasTrack) {
+                      void expandMiniPlayer();
+                    } else {
+                      void playSong(continueListeningTrack.id, recentlyPlayed.length ? recentlyPlayed : songs);
+                    }
+                  }}
+                  aria-label={`Continue listening to ${sanitizeTagText(continueListeningTrack.title) || continueListeningTrack.title}`}
+                >
+                  <span class="continue-art">
+                    {#if isFeaturedCurrent && playerArtwork}
+                      <img class="art-image" src={playerArtwork} alt="" />
+                    {:else}
+                      <Artwork
+                        id={continueListeningTrack.id}
+                        className="player-art-image"
+                        previewSrc={continueListeningTrack.previewArtwork}
+                        iconSize={24}
+                      />
+                    {/if}
+                  </span>
+                  <span class="continue-meta">
+                    <span class="continue-status-line">
+                      <span class="continue-status-dot" class:active={isFeaturedCurrent && (playback?.playing ?? false)}></span>
+                      <span class="continue-status-text" dir="auto">{featuredStatus}</span>
+                    </span>
+                    <strong dir="auto">{sanitizeTagText(continueListeningTrack.title) || continueListeningTrack.title}</strong>
+                    <small dir="auto">{sanitizeTagText(continueListeningTrack.artist) || continueListeningTrack.artist || 'unknown artist'}</small>
+                    {#if isFeaturedCurrent && playback && playback.durationMs > 0}
+                      <span class="continue-progress-track" aria-hidden="true">
+                        <span class="continue-progress-fill" style:width={`${featuredProgress}%`}></span>
+                      </span>
+                    {/if}
+                  </span>
                 </button>
+                <button
+                  type="button"
+                  class="continue-play-btn"
+                  aria-label={isFeaturedCurrent && playback?.playing ? 'Pause' : 'Play'}
+                  onclick={() => {
+                    if (isFeaturedCurrent && playback?.hasTrack) {
+                      void toggle();
+                    } else {
+                      void playSong(continueListeningTrack.id, recentlyPlayed.length ? recentlyPlayed : songs);
+                    }
+                  }}
+                >
+                  <PlayPauseIcon playing={isFeaturedCurrent && (playback?.playing ?? false)} size={18} {motionReduced} />
+                </button>
+              </div>
+            {:else if playback?.hasTrack}
+              {@const fallbackProgress = playback.durationMs > 0
+                ? Math.min(100, Math.max(0, (playback.positionMs / playback.durationMs) * 100))
+                : 0}
+              <div class="continue-card" class:is-playing={playback.playing}>
+                <svg class="continue-orbital-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                  <circle cx="88" cy="60" r="46" stroke="currentColor" stroke-width="1" stroke-dasharray="190 90" stroke-linecap="round" />
+                  <circle cx="88" cy="60" r="28" stroke="currentColor" stroke-width="1" opacity="0.55" />
+                  <circle cx="42" cy="60" r="2.5" fill="currentColor" />
+                </svg>
+                <button
+                  type="button"
+                  class="continue-main"
+                  onclick={() => void expandMiniPlayer()}
+                  aria-label={`Open Now Playing for ${displayTrackTitle}`}
+                >
+                  <span class="continue-art">
+                    {#if playerArtwork}
+                      <img class="art-image" src={playerArtwork} alt="" />
+                    {:else}
+                      <BrandArtworkFallback variant="compact" seed={playback.trackId ?? playback.artworkKey} />
+                    {/if}
+                  </span>
+                  <span class="continue-meta">
+                    <span class="continue-status-line">
+                      <span class="continue-status-dot" class:active={playback.playing}></span>
+                      <span class="continue-status-text">{playback.playing ? `now playing · ${formatTime(playback.positionMs)}` : `resume · ${formatTime(playback.positionMs)}`}</span>
+                    </span>
+                    <strong dir="auto">{displayTrackTitle}</strong>
+                    <small dir="auto">{displayTrackArtist}</small>
+                    {#if playback.durationMs > 0}
+                      <span class="continue-progress-track" aria-hidden="true">
+                        <span class="continue-progress-fill" style:width={`${fallbackProgress}%`}></span>
+                      </span>
+                    {/if}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="continue-play-btn"
+                  aria-label={playback.playing ? 'Pause' : 'Play'}
+                  onclick={toggle}
+                >
+                  <PlayPauseIcon playing={playback.playing} size={18} {motionReduced} />
+                </button>
+              </div>
+            {/if}
+          </section>
+
+          <!-- D. Recently Played (Up to 5 deduplicated recently played tracks) -->
+          {#if homeRecentTracks.length > 0}
+            <section aria-label="Recently played">
+              <div class="section-heading">
+                <h2>recently played</h2>
+                <button
+                  type="button"
+                  class="section-heading-action"
+                  onclick={() => {
+                    pushNavSnapshot();
+                    tab = 'Library';
+                    void openLibraryCategory('Songs', false);
+                  }}
+                >
+                  <span>all</span>
+                  <CaretRight size={14} weight="regular" />
+                </button>
+              </div>
+              <div class="song-list">
+                {#each homeRecentTracks as song (song.id)}
+                  <SongRow
+                    {song}
+                    active={isCurrentTrack(song)}
+                    isPlaying={playback?.playing ?? false}
+                    pending={favoritePending.includes(song.id)}
+                    queuePending={queueAdding}
+                    onPlay={(id) => playSong(id, recentlyPlayed.length ? recentlyPlayed : songs)}
+                    onFavorite={favoriteSong}
+                    onAdd={openAddToPlaylist}
+                    onQueue={(s) => addSongToQueue(s, false)}
+                    onQueueNext={(s) => addSongToQueue(s, true)}
+                    onDetails={openTrackDetails}
+                    onDelete={(s) => deleteTargetTrack = s}
+                  />
+                {/each}
+              </div>
+            </section>
+          {/if}
+
+          <!-- E. Optional Recently Added (Only distinct albums not already shown above) -->
+          {#if homeRecentAlbums.length > 0}
+            <section aria-label="Recently added">
+              <div class="section-heading">
+                <h2>recently added</h2>
+                <button
+                  type="button"
+                  class="section-heading-action"
+                  onclick={() => {
+                    pushNavSnapshot();
+                    tab = 'Library';
+                    void openLibraryCategory('Albums', false);
+                  }}
+                >
+                  <span>albums</span>
+                  <CaretRight size={14} weight="regular" />
+                </button>
+              </div>
+              <div class="home-albums-strip">
+                {#each homeRecentAlbums as album (`${album.title}\0${album.artist ?? ''}`)}
+                  <button
+                    type="button"
+                    class="home-album-card"
+                    onclick={() => {
+                      pushNavSnapshot();
+                      tab = 'Library';
+                      libraryCategory = 'Albums';
+                      void openAlbum(album, false);
+                    }}
+                  >
+                    <span class="home-album-art">
+                      <Artwork id={album.coverTrackId} className="player-art-image" iconSize={26} />
+                    </span>
+                    <strong dir="auto">{album.title}</strong>
+                    <small dir="auto">{album.artist || 'unknown artist'}</small>
+                  </button>
+                {/each}
+              </div>
+            </section>
+          {/if}
+
+        {:else if libraryInitialized}
+          <!-- Empty Home State -->
+          <div class="center-empty" style="margin-top: 72px;">
+            <MoteLogo size={42} />
+            <h2>your music starts here</h2>
+            <p>
+              {#if nativeAudioAvailable && !initialScanDone}
+                scan your device storage once to index your local music collection. new tracks added later are detected automatically.
+              {:else}
+                choose a music folder or open local audio files to start listening.
+              {/if}
+            </p>
+            <div class="idle-cta-row" style="margin-top: 8px;">
+              {#if nativeAudioAvailable}
+                {#if !initialScanDone}
+                  <button type="button" class="primary-btn" disabled={scanning} onclick={scanMusic}>
+                    <Scan size={16} weight="regular" /><span>scan all music</span>
+                  </button>
+                {/if}
                 <button type="button" class="secondary-btn" disabled={scanning} onclick={scanFolderMusic}>
-                  <FolderOpen size={16} weight="regular" /><span>Choose folder</span>
+                  <FolderOpen size={16} weight="regular" /><span>choose folder</span>
                 </button>
               {:else}
                 <button type="button" class="primary-btn" onclick={openAudio}>
-                  <FolderOpen size={16} weight="regular" /><span>Open audio files</span>
+                  <FolderOpen size={16} weight="regular" /><span>open audio files</span>
                 </button>
               {/if}
             </div>
-          {/if}
-        </section>
+          </div>
+        {/if}
       </div>
 
     {:else if tab === 'Library'}
-      <!-- TAB 02: LIBRARY (HUB + COMPACT SECTIONS) -->
-      <div class="library-screen">
+      <!-- TAB 02: LIBRARY (OPENS TO 4-TILE HUB FIRST, DRILLS DOWN TO SUBTABS WITH HORIZONTAL SWIPE) -->
+      <div
+        class="library-screen"
+        onpointerdown={onLibraryPointerDown}
+        onpointerup={onLibraryPointerUp}
+        onpointercancel={onLibraryPointerCancel}
+      >
         {#if libraryCategory === 'Hub'}
           <header class="page-header">
             <div class="page-header-left">
@@ -2582,7 +3095,7 @@
 
             {#if recentlyPlayed.length > 0}
               <div class="song-list library-section-fade">
-                {#each recentlyPlayed as song (song.id)}
+                {#each recentlyPlayed.slice(0, 8) as song (song.id)}
                   <SongRow
                     {song}
                     active={isCurrentTrack(song)}
@@ -2620,44 +3133,49 @@
               </div>
             {:else if libraryInitialized}
               <div class="center-empty">
-                <h2>No local music yet</h2>
-                <p>Scan your device storage or choose a folder to build your offline collection.</p>
-                <button
-                  type="button"
-                  class="primary-btn"
-                  disabled={scanning}
-                  onclick={nativeAudioAvailable ? scanMusic : openAudio}
-                >
-                  {nativeAudioAvailable ? 'Scan device music' : 'Open audio files'}
-                </button>
+                <h2>no music found</h2>
+                <p>
+                  {#if nativeAudioAvailable && !initialScanDone}
+                    scan your device storage once to build your offline collection.
+                  {:else}
+                    choose a folder or open local audio files to populate your library.
+                  {/if}
+                </p>
+                <div class="idle-cta-row" style="margin-top: 8px;">
+                  {#if nativeAudioAvailable}
+                    {#if !initialScanDone}
+                      <button type="button" class="primary-btn" disabled={scanning} onclick={scanMusic}>
+                        <Scan size={16} weight="regular" /><span>scan all music</span>
+                      </button>
+                    {/if}
+                    <button type="button" class="secondary-btn" disabled={scanning} onclick={scanFolderMusic}>
+                      <FolderOpen size={16} weight="regular" /><span>choose folder</span>
+                    </button>
+                  {:else}
+                    <button type="button" class="primary-btn" onclick={openAudio}>
+                      <FolderOpen size={16} weight="regular" /><span>open audio files</span>
+                    </button>
+                  {/if}
+                </div>
               </div>
             {/if}
           </section>
 
         {:else}
-          <!-- Drill-down into Songs / Albums / Artists / Playlists -->
           <header class="page-header">
             <div class="page-header-left">
-              <button
-                type="button"
-                class="icon-button-ghost"
-                aria-label="Back to library"
-                onclick={() => {
-                  if (selectedAlbum || selectedArtist || selectedPlaylist) {
-                    selectedAlbum = null;
-                    selectedArtist = null;
-                    selectedPlaylist = null;
-                    coverPickerOpen = false;
-                  } else {
-                    libraryCategory = 'Hub';
-                    void loadRecentlyPlayed();
-                  }
-                }}
-              >
-                <ArrowLeft size={22} weight="regular" />
-              </button>
+              {#if selectedAlbum || selectedArtist || selectedPlaylist}
+                <button
+                  type="button"
+                  class="icon-button-ghost"
+                  aria-label="Back to library"
+                  onclick={() => handleBackAction()}
+                >
+                  <ArrowLeft size={22} weight="regular" />
+                </button>
+              {/if}
               <h1 dir="auto">
-                {selectedAlbum ? selectedAlbum.title : selectedArtist ? selectedArtist.name : selectedPlaylist ? selectedPlaylist.name : libraryCategory.toLowerCase()}
+                {selectedAlbum ? selectedAlbum.title : selectedArtist ? selectedArtist.name : selectedPlaylist ? selectedPlaylist.name : 'library'}
               </h1>
             </div>
             <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
@@ -2666,22 +3184,23 @@
           </header>
 
           {#if !selectedAlbum && !selectedArtist && !selectedPlaylist}
-            <div class="library-subtabs" role="tablist" aria-label="Library sections">
+            <div class="library-subtabs" role="tablist" aria-label="Library categories">
               <span
                 class="library-subtabs-indicator"
                 style:transform={`translateX(${activeSubCategoryIndex * 100}%)`}
                 aria-hidden="true"
               ></span>
               {#each subCategories as sub (sub.id)}
+                {@const isSubActive = libraryCategory === sub.id}
                 <button
                   type="button"
                   role="tab"
                   class="library-subtab"
-                  class:active={libraryCategory === sub.id}
-                  aria-selected={libraryCategory === sub.id}
+                  class:active={isSubActive}
+                  aria-selected={isSubActive}
                   onclick={() => openLibraryCategory(sub.id)}
                 >
-                  {sub.label}
+                  <span>{sub.label}</span>
                 </button>
               {/each}
             </div>
@@ -2698,7 +3217,7 @@
                       class:active={!songsFilterFavorites}
                       onclick={() => { songsFilterFavorites = false; void loadSongs(); }}
                     >
-                      All
+                      all
                     </button>
                     <button
                       type="button"
@@ -2706,20 +3225,26 @@
                       class:active={songsFilterFavorites}
                       onclick={() => { songsFilterFavorites = true; void loadSongs(); }}
                     >
-                      Favorites
+                      favorites
                     </button>
                   </div>
                   <div class="library-toolbar-actions">
                     <CustomSelect
                       options={sortSelectOptions}
-                      value={sort}
+                      value={songSortChoice}
                       compact
                       label="Sort songs"
-                      onChange={(v) => { sort = v as TrackSort; saveSortPreference(sort); void loadSongs(); }}
+                      onChange={(v) => {
+                        songSortChoice = v as SongSortChoice;
+                        if (v === 'played') {
+                          void loadRecentlyPlayed();
+                        } else {
+                          sort = v as TrackSort;
+                          saveSortPreference(sort);
+                          void loadSongs();
+                        }
+                      }}
                     />
-                    <button type="button" class="secondary-btn" style="min-height:30px;padding:0 12px;font-size:12px;" disabled={!displayedSongs.length} onclick={shuffleAllSongs}>
-                      <Shuffle size={14} weight="regular" /><span>Shuffle</span>
-                    </button>
                   </div>
                 </div>
 
@@ -2742,15 +3267,41 @@
                       />
                     {/each}
                   </div>
-                  {#if moreSongs}
+                  {#if moreSongs && songSortChoice !== 'played'}
                     <button type="button" class="secondary-btn load-more" disabled={libraryBusy} onclick={() => loadSongs(true)}>
-                      Load more songs
+                      load more songs
                     </button>
                   {/if}
-                {:else}
+                {:else if libraryInitialized}
                   <div class="center-empty">
-                    <h2>{songsFilterFavorites ? 'No favorites yet' : 'No songs indexed'}</h2>
-                    <p>{songsFilterFavorites ? 'Heart a track from its menu or player options to find it here.' : 'Scan your device or open local audio files.'}</p>
+                    <h2>{songsFilterFavorites ? 'no favorites yet' : 'no music found'}</h2>
+                    <p>
+                      {#if songsFilterFavorites}
+                        heart a track from its menu or now playing screen to find it here.
+                      {:else if nativeAudioAvailable && !initialScanDone}
+                        grant music access once to index the audio files stored on your device.
+                      {:else}
+                        add a music folder or open local audio files to populate your library.
+                      {/if}
+                    </p>
+                    {#if !songsFilterFavorites}
+                      <div class="idle-cta-row" style="margin-top: 8px;">
+                        {#if nativeAudioAvailable}
+                          {#if !initialScanDone}
+                            <button type="button" class="primary-btn" disabled={scanning} onclick={scanMusic}>
+                              <Scan size={16} weight="regular" /><span>scan all music</span>
+                            </button>
+                          {/if}
+                          <button type="button" class="secondary-btn" disabled={scanning} onclick={scanFolderMusic}>
+                            <FolderOpen size={16} weight="regular" /><span>choose folder</span>
+                          </button>
+                        {:else}
+                          <button type="button" class="primary-btn" onclick={openAudio}>
+                            <FolderOpen size={16} weight="regular" /><span>open audio files</span>
+                          </button>
+                        {/if}
+                      </div>
+                    {/if}
                   </div>
                 {/if}
 
@@ -2764,16 +3315,16 @@
                       <p class="eyebrow">album</p>
                       <h3 dir="auto">{selectedAlbum.title}</h3>
                       <p dir="auto">
-                        {selectedAlbum.artist || 'Unknown artist'} · {selectedAlbum.trackCount} {selectedAlbum.trackCount === 1 ? 'song' : 'songs'}{selectedAlbum.year ? ` · ${selectedAlbum.year}` : ''}
+                        {selectedAlbum.artist || 'unknown artist'} · {selectedAlbum.trackCount} {selectedAlbum.trackCount === 1 ? 'song' : 'songs'}{selectedAlbum.year ? ` · ${selectedAlbum.year}` : ''}
                       </p>
                     </div>
                   </div>
                   <div class="collection-hero-actions">
                     <button type="button" class="primary-btn" disabled={!collectionTracks.length} onclick={() => collectionTracks[0] && playCollectionTrack(collectionTracks[0].id)}>
-                      <Play size={15} weight="fill" /><span>Play</span>
+                      <Play size={15} weight="fill" /><span>play all</span>
                     </button>
                     <button type="button" class="secondary-btn" disabled={!collectionTracks.length} onclick={playCollectionShuffled}>
-                      <Shuffle size={15} weight="regular" /><span>Shuffle</span>
+                      <Shuffle size={15} weight="regular" /><span>shuffle</span>
                     </button>
                   </div>
                   <div class="song-list">
@@ -2797,7 +3348,7 @@
                   </div>
                   {#if moreCollectionTracks}
                     <button type="button" class="secondary-btn load-more" disabled={collectionBusy} onclick={loadMoreCollectionTracks}>
-                      Load more tracks
+                      load more tracks
                     </button>
                   {/if}
                 {:else}
@@ -2812,29 +3363,29 @@
                     />
                   </div>
                   {#if displayedAlbums.length}
-                    <div class="collection-list">
+                    <!-- Two-Column Square Album Artwork Grid -->
+                    <div class="album-grid">
                       {#each displayedAlbums as album (`${album.title}\0${album.artist ?? ''}`)}
-                        <button type="button" class="collection-row" onclick={() => openAlbum(album)}>
-                          <span class="collection-row-art">
-                            <Artwork id={album.coverTrackId} className="player-art-image" iconSize={18} />
+                        <button type="button" class="album-grid-card" onclick={() => openAlbum(album)}>
+                          <span class="album-grid-art">
+                            <Artwork id={album.coverTrackId} className="player-art-image" iconSize={28} />
                           </span>
-                          <span class="collection-meta">
+                          <span class="album-grid-meta">
                             <strong dir="auto">{album.title}</strong>
-                            <small dir="auto">{album.artist || 'Unknown artist'} · {album.trackCount} {album.trackCount === 1 ? 'song' : 'songs'}</small>
+                            <small dir="auto">{album.artist || 'unknown artist'} · {album.trackCount} {album.trackCount === 1 ? 'song' : 'songs'}</small>
                           </span>
-                          <CaretRight size={16} weight="regular" />
                         </button>
                       {/each}
                     </div>
                     {#if moreAlbums}
                       <button type="button" class="secondary-btn load-more" onclick={async () => { const next = await getAlbums(albums.length); albums = [...albums, ...next]; moreAlbums = next.length === 100; }}>
-                        Load more albums
+                        load more albums
                       </button>
                     {/if}
                   {:else}
                     <div class="center-empty">
-                      <h2>No albums found</h2>
-                      <p>Albums appear once music files are scanned.</p>
+                      <h2>no music found</h2>
+                      <p>albums appear automatically once local music files are indexed.</p>
                     </div>
                   {/if}
                 {/if}
@@ -2853,10 +3404,10 @@
                   </div>
                   <div class="collection-hero-actions">
                     <button type="button" class="primary-btn" disabled={!collectionTracks.length} onclick={() => collectionTracks[0] && playCollectionTrack(collectionTracks[0].id)}>
-                      <Play size={15} weight="fill" /><span>Play</span>
+                      <Play size={15} weight="fill" /><span>play</span>
                     </button>
                     <button type="button" class="secondary-btn" disabled={!collectionTracks.length} onclick={playCollectionShuffled}>
-                      <Shuffle size={15} weight="regular" /><span>Shuffle</span>
+                      <Shuffle size={15} weight="regular" /><span>shuffle</span>
                     </button>
                   </div>
                   <ArtistAlbums
@@ -2901,13 +3452,13 @@
                     />
                     {#if moreArtists}
                       <button type="button" class="secondary-btn load-more" onclick={async () => { const next = await getArtists(artists.length); artists = [...artists, ...next]; moreArtists = next.length === 100; }}>
-                        Load more artists
+                        load more artists
                       </button>
                     {/if}
                   {:else}
                     <div class="center-empty">
-                      <h2>No artists found</h2>
-                      <p>Artists appear once music files are scanned.</p>
+                      <h2>no music found</h2>
+                      <p>artists appear automatically once local music files are indexed.</p>
                     </div>
                   {/if}
                 {/if}
@@ -2951,8 +3502,8 @@
                   {/if}
 
                   <form class="playlist-form" onsubmit={(e) => { e.preventDefault(); void savePlaylist(); }}>
-                    <input type="text" placeholder="Rename playlist" bind:value={playlistName} />
-                    <button type="submit" class="primary-btn" disabled={playlistBusy || !playlistName.trim()}>Save</button>
+                    <input type="text" placeholder="rename playlist" bind:value={playlistName} />
+                    <button type="submit" class="primary-btn" disabled={playlistBusy || !playlistName.trim()}>save</button>
                     <button type="button" class="secondary-btn" aria-label="Delete playlist" onclick={deleteCurrentPlaylist}>
                       <Trash size={16} weight="regular" />
                     </button>
@@ -2965,7 +3516,7 @@
                       disabled={!playlistItems.length}
                       onclick={() => selectedPlaylist && playPlaylist(selectedPlaylist.id, null).then(() => refreshPlayback(true))}
                     >
-                      <Play size={15} weight="fill" /><span>Play</span>
+                      <Play size={15} weight="fill" /><span>play</span>
                     </button>
                     <button
                       type="button"
@@ -2979,7 +3530,7 @@
                         await refreshPlayback(true);
                       }}
                     >
-                      <Shuffle size={15} weight="regular" /><span>Shuffle</span>
+                      <Shuffle size={15} weight="regular" /><span>shuffle</span>
                     </button>
                   </div>
 
@@ -3013,9 +3564,9 @@
                   </div>
                 {:else}
                   <form class="playlist-form" onsubmit={(e) => { e.preventDefault(); void savePlaylist(); }}>
-                    <input type="text" placeholder="New playlist name" bind:value={playlistName} />
+                    <input type="text" placeholder="new playlist name" bind:value={playlistName} />
                     <button type="submit" class="primary-btn" disabled={playlistBusy || !playlistName.trim() || !nativeAudioAvailable}>
-                      <Plus size={16} weight="regular" /><span>Create</span>
+                      <Plus size={16} weight="regular" /><span>new playlist</span>
                     </button>
                   </form>
                   <div class="library-toolbar">
@@ -3042,8 +3593,8 @@
                     </div>
                   {:else}
                     <div class="center-empty">
-                      <h2>No playlists yet</h2>
-                      <p>Create a personal playlist above to organize tracks your way.</p>
+                      <h2>no playlists yet</h2>
+                      <p>create a personal playlist above to organize tracks your way.</p>
                     </div>
                   {/if}
                 {/if}
@@ -3070,7 +3621,7 @@
           <input
             type="search"
             bind:this={searchInput}
-            placeholder="Songs, albums, artists"
+            placeholder="search songs, artists, albums..."
             bind:value={query}
             oncompositionstart={() => searchComposing = true}
             oncompositionend={() => searchComposing = false}
@@ -3081,6 +3632,23 @@
             </button>
           {/if}
         </label>
+
+        {#if query.trim()}
+          <div class="search-filters" role="tablist" aria-label="Search result categories">
+            {#each searchCategories as cat (cat)}
+              <button
+                type="button"
+                role="tab"
+                class="filter-pill"
+                class:active={searchCategory === cat}
+                aria-selected={searchCategory === cat}
+                onclick={() => searchCategory = cat}
+              >
+                {cat.toLowerCase()}
+              </button>
+            {/each}
+          </div>
+        {/if}
 
         {#if searchBusy}
           <div class="search-linear-progress" role="status" aria-label="Searching local music"></div>
@@ -3093,124 +3661,101 @@
         {#if !query.trim()}
           <div class="center-empty">
             <MoteLogo size={36} />
-            <h2>search your library</h2>
-            <p>Find songs, albums, artists, and playlists stored locally on your device.</p>
-          </div>
-        {:else if !searchBusy && !searchResults.length && !searchAlbumMatches.length && !searchArtistMatches.length && !searchPlaylistMatches.length}
-          <div class="center-empty">
-            <MagnifyingGlass size={28} weight="light" />
-            <h2>nothing found</h2>
-            <p>No local music matched “{query.trim()}”.</p>
+            <h2>find your music</h2>
+            <p>search your songs, albums and artists</p>
           </div>
         {:else}
-          <div class="search-results-fade">
-            {#if searchResults.length}
-              <div class="section-heading"><h2>songs</h2></div>
-              <div class="song-list">
-                {#each searchResults as song (song.id)}
-                  <SongRow
-                    {song}
-                    active={isCurrentTrack(song)}
-                    isPlaying={playback?.playing ?? false}
-                    pending={favoritePending.includes(song.id)}
-                    queuePending={queueAdding}
-                    onPlay={playSearchTrack}
-                    onFavorite={favoriteSong}
-                    onAdd={openAddToPlaylist}
-                    onQueue={(s) => addSongToQueue(s, false)}
-                    onQueueNext={(s) => addSongToQueue(s, true)}
-                    onDetails={openTrackDetails}
-                    onDelete={(s) => deleteTargetTrack = s}
-                  />
-                {/each}
-              </div>
-              {#if moreSearch}
-                <button type="button" class="secondary-btn load-more" onclick={() => performSearch(query.trim(), searchSequence, true)}>
-                  More results
-                </button>
+          {@const showSongs = (searchCategory === 'All' || searchCategory === 'Songs') && searchResults.length > 0}
+          {@const showAlbums = (searchCategory === 'All' || searchCategory === 'Albums') && searchAlbumMatches.length > 0}
+          {@const showArtists = (searchCategory === 'All' || searchCategory === 'Artists') && searchArtistMatches.length > 0}
+          {#if !searchBusy && !showSongs && !showAlbums && !showArtists}
+            <div class="center-empty">
+              <MagnifyingGlass size={28} weight="light" />
+              <h2>no results found</h2>
+              <p>no local music matched “{query.trim()}”.</p>
+            </div>
+          {:else}
+            <div class="search-results-fade">
+              {#if showSongs}
+                <div class="section-heading"><h2>songs</h2></div>
+                <div class="song-list">
+                  {#each searchResults as song (song.id)}
+                    <SongRow
+                      {song}
+                      active={isCurrentTrack(song)}
+                      isPlaying={playback?.playing ?? false}
+                      pending={favoritePending.includes(song.id)}
+                      queuePending={queueAdding}
+                      onPlay={playSearchTrack}
+                      onFavorite={favoriteSong}
+                      onAdd={openAddToPlaylist}
+                      onQueue={(s) => addSongToQueue(s, false)}
+                      onQueueNext={(s) => addSongToQueue(s, true)}
+                      onDetails={openTrackDetails}
+                      onDelete={(s) => deleteTargetTrack = s}
+                    />
+                  {/each}
+                </div>
+                {#if moreSearch}
+                  <button type="button" class="secondary-btn load-more" onclick={() => performSearch(query.trim(), searchSequence, true)}>
+                    more results
+                  </button>
+                {/if}
               {/if}
-            {/if}
 
-            {#if searchAlbumMatches.length}
-              <div class="section-heading"><h2>albums</h2></div>
-              <div class="collection-list">
-                {#each searchAlbumMatches as album (`${album.title}\0${album.artist ?? ''}`)}
-                  <button type="button" class="collection-row" onclick={() => { tab = 'Library'; libraryCategory = 'Albums'; void openAlbum(album); }}>
-                    <span class="collection-row-art">
-                      <Artwork id={album.coverTrackId} className="player-art-image" iconSize={18} />
-                    </span>
-                    <span class="collection-meta">
-                      <strong dir="auto">{album.title}</strong>
-                      <small dir="auto">{album.artist || 'Unknown artist'} · {album.trackCount} songs</small>
-                    </span>
-                    <CaretRight size={16} weight="regular" />
-                  </button>
-                {/each}
-              </div>
-            {/if}
+              {#if showAlbums}
+                <div class="section-heading"><h2>albums</h2></div>
+                <div class="collection-list">
+                  {#each searchAlbumMatches as album (`${album.title}\0${album.artist ?? ''}`)}
+                    <button type="button" class="collection-row" onclick={() => { pushNavSnapshot(); tab = 'Library'; libraryCategory = 'Albums'; void openAlbum(album, false); }}>
+                      <span class="collection-row-art">
+                        <Artwork id={album.coverTrackId} className="player-art-image" iconSize={18} />
+                      </span>
+                      <span class="collection-meta">
+                        <strong dir="auto">{album.title}</strong>
+                        <small dir="auto">{album.artist || 'unknown artist'} · {album.trackCount} songs</small>
+                      </span>
+                      <span class="result-type-badge">album</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
 
-            {#if searchArtistMatches.length}
-              <div class="section-heading"><h2>artists</h2></div>
-              <div class="collection-list">
-                {#each searchArtistMatches as artist (artist.name)}
-                  <button type="button" class="collection-row" onclick={() => { tab = 'Library'; libraryCategory = 'Artists'; void openArtist(artist); }}>
-                    <span class="collection-meta">
-                      <strong dir="auto">{artist.name}</strong>
-                      <small>{artist.albumCount} albums · {artist.trackCount} songs</small>
-                    </span>
-                    <CaretRight size={16} weight="regular" />
-                  </button>
-                {/each}
-              </div>
-            {/if}
-
-            {#if searchPlaylistMatches.length}
-              <div class="section-heading"><h2>playlists</h2></div>
-              <div class="collection-list">
-                {#each searchPlaylistMatches as pl (pl.id)}
-                  <button type="button" class="collection-row" onclick={() => { tab = 'Library'; libraryCategory = 'Playlists'; void openPlaylist(pl); }}>
-                    <PlaylistCover choice={playlistCovers[String(pl.id)] ?? 'default'} />
-                    <span class="collection-meta">
-                      <strong dir="auto">{pl.name}</strong>
-                      <small>{pl.trackCount} songs</small>
-                    </span>
-                    <CaretRight size={16} weight="regular" />
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
+              {#if showArtists}
+                <div class="section-heading"><h2>artists</h2></div>
+                <div class="collection-list">
+                  {#each searchArtistMatches as artist (artist.name)}
+                    <button type="button" class="collection-row" onclick={() => { pushNavSnapshot(); tab = 'Library'; libraryCategory = 'Artists'; void openArtist(artist, false); }}>
+                      <span class="artist-avatar" style="width:44px;height:44px;background:var(--mote-surface);border:1px solid var(--mote-border);">
+                        <User size={18} weight="regular" />
+                      </span>
+                      <span class="collection-meta">
+                        <strong dir="auto">{artist.name}</strong>
+                        <small>{artist.albumCount} albums · {artist.trackCount} songs</small>
+                      </span>
+                      <span class="result-type-badge">artist</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
         {/if}
       </div>
     {/if}
   </main>
 
-  <!-- PERSISTENT MINI PLAYER (ONLY ON LIBRARY & SEARCH WHEN MUSIC ACTIVE) -->
+  <!-- PERSISTENT MINI PLAYER (VISIBLE ACROSS HOME, LIBRARY, AND SEARCH WHEN MUSIC IS LOADED) -->
   {#if hasMiniPlayer && playback}
-    <div class="mini-player" role="region" aria-label="Mini player">
-      <button type="button" class="mini-open" onclick={expandMiniPlayer} aria-label={`Open player for ${displayTrackTitle}`}>
-        <span class="mini-art" bind:this={miniArtEl}>
-          {#if playerArtwork}
-            <img class="art-image" src={playerArtwork} alt="" />
-          {:else}
-            <BrandArtworkFallback variant="compact" seed={playback.trackId ?? playback.artworkKey} />
-          {/if}
-        </span>
-        <span class="mini-label" bind:this={miniLabelEl}>
-          <strong dir="auto">{displayTrackTitle}</strong>
-          <small dir="auto">{displayTrackArtist}</small>
-        </span>
-      </button>
-      <button
-        type="button"
-        class="play-control"
-        bind:this={miniPlayEl}
-        aria-label={playback.playing ? 'Pause' : 'Play'}
-        onclick={toggle}
-      >
-        <PlayPauseIcon playing={playback.playing} size={18} {motionReduced} />
-      </button>
-    </div>
+    <MiniPlayer
+      {playback}
+      artwork={playerArtwork}
+      title={displayTrackTitle}
+      artist={displayTrackArtist}
+      {motionReduced}
+      onToggle={toggle}
+      onExpand={expandMiniPlayer}
+    />
   {/if}
 
   {#if playerError}
@@ -3224,10 +3769,193 @@
     <div class="queue-notice" role="status">{queueNotice}</div>
   {/if}
 
-  {#if !settings}
+  {#if !settings && !nowPlayingOpen}
     <BottomNavigation activeTab={tab} onSelect={switchTab} />
   {/if}
 </div>
+
+<!-- SEPARATE FULL-SCREEN DESTINATION: NOW PLAYING -->
+{#if nowPlayingOpen && playback?.hasTrack}
+  <div class="now-playing-screen" role="dialog" aria-modal="true" aria-label="Now Playing">
+    <header class="now-playing-topbar">
+      <div class="now-playing-topbar-left">
+        <button
+          type="button"
+          class="icon-button-ghost"
+          aria-label="Back"
+          onclick={() => nowPlayingOpen = false}
+        >
+          <CaretDown size={22} weight="regular" />
+        </button>
+      </div>
+      <h2 class="now-playing-topbar-title">now playing</h2>
+      <div class="now-playing-topbar-right">
+        <button
+          type="button"
+          class="icon-button-ghost"
+          class:active-icon={audioLabEnabled}
+          aria-label="Equalizer"
+          onclick={() => {
+            settingsReturnToNowPlaying = true;
+            nowPlayingOpen = false;
+            settings = true;
+            settingsPage = 'playback';
+          }}
+        >
+          <SlidersHorizontal size={20} weight="regular" />
+        </button>
+        <button
+          type="button"
+          class="icon-button-ghost"
+          class:active-icon={playback.sleepTimerActive}
+          aria-label="Playback queue"
+          onclick={openQueue}
+        >
+          <Queue size={22} weight="regular" />
+        </button>
+        <button
+          type="button"
+          class="icon-button-ghost"
+          aria-label="Player options"
+          onclick={() => menuSheetOpen = true}
+        >
+          <DotsThreeVertical size={22} weight="bold" />
+        </button>
+      </div>
+    </header>
+
+    <section class="player-stage" aria-label="Playback controls">
+      <div
+        class="player-art-frame"
+        class:idle={!playerArtwork}
+        role="region"
+        aria-label="Current track artwork"
+        bind:this={nowPlayingArtEl}
+        onpointerdown={onArtPointerDown}
+        onpointerup={onArtPointerUp}
+        onpointercancel={onArtPointerCancel}
+      >
+        {#if playerArtwork}
+          {#if previousPlayerArtwork}
+            <img class="player-art-crossfade-prev" src={previousPlayerArtwork} alt="" />
+          {/if}
+          {#key playback.artworkKey}
+            <img
+              class="player-art-image art-image"
+              class:artwork-crossfade-in={!motionReduced}
+              src={playerArtwork}
+              alt={displayTrackTitle}
+            />
+          {/key}
+        {:else}
+          <BrandArtworkFallback
+            variant="hero"
+            seed={playback.trackId ?? playback.artworkKey ?? 'mote'}
+            playing={playback.playing}
+            active={nowPlayingOpen && !documentHidden}
+            motionReduced={motionReduced}
+          />
+        {/if}
+        {#if coverLikeBurst}
+          <span class="cover-like-burst" aria-hidden="true">
+            <Heart size={36} weight={coverLikeBurst === 'like' ? 'fill' : 'regular'} />
+          </span>
+        {/if}
+      </div>
+
+      <div class="now-playing-meta-bar" bind:this={nowPlayingMetaEl}>
+        <span aria-hidden="true"></span>
+        <div class="player-meta">
+          <h1 dir="auto">{displayTrackTitle}</h1>
+          <p dir="auto">{displayTrackArtist}</p>
+        </div>
+        {#if currentPlayingLibraryTrack}
+          <button
+            type="button"
+            class="now-playing-fav-btn"
+            class:is-favorite={currentPlayingLibraryTrack.favorite}
+            disabled={favoritePending.includes(currentPlayingLibraryTrack.id)}
+            aria-label={currentPlayingLibraryTrack.favorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-pressed={currentPlayingLibraryTrack.favorite}
+            onclick={() => currentPlayingLibraryTrack && favoriteSong(currentPlayingLibraryTrack)}
+          >
+            <Heart size={22} weight={currentPlayingLibraryTrack.favorite ? 'fill' : 'regular'} />
+          </button>
+        {:else}
+          <span aria-hidden="true"></span>
+        {/if}
+      </div>
+
+      <ProgressBar
+        positionMs={playback.positionMs}
+        durationMs={playback.durationMs}
+        playing={playback.playing}
+        active={nowPlayingOpen && !documentHidden}
+        disabled={!playback.hasTrack}
+        motionReduced={motionReduced}
+        onSeek={seekToMs}
+      />
+
+      <div class="player-controls">
+        <button
+          type="button"
+          class="player-mode"
+          aria-label="Shuffle"
+          aria-pressed={playback.shuffleEnabled}
+          disabled={shuffleBusy}
+          onclick={toggleShuffle}
+        >
+          <Shuffle size={20} weight="regular" />
+        </button>
+
+        <button
+          type="button"
+          class="player-skip"
+          aria-label="Previous track"
+          disabled={!playback.hasPrevious}
+          onclick={() => skipTrack(false)}
+        >
+          <SkipBack size={22} weight="fill" />
+        </button>
+
+        <button
+          type="button"
+          class="player-main-control"
+          bind:this={nowPlayingPlayEl}
+          aria-label={playback.playing ? 'Pause' : 'Play'}
+          onclick={toggle}
+        >
+          <PlayPauseIcon playing={playback.playing} size={24} {motionReduced} />
+        </button>
+
+        <button
+          type="button"
+          class="player-skip"
+          aria-label="Next track"
+          disabled={!playback.hasNext}
+          onclick={() => skipTrack(true)}
+        >
+          <SkipForward size={22} weight="fill" />
+        </button>
+
+        <button
+          type="button"
+          class="player-mode"
+          aria-label="Repeat"
+          aria-pressed={playback.repeatMode !== 'off'}
+          disabled={repeatBusy}
+          onclick={toggleRepeat}
+        >
+          {#if playback.repeatMode === 'one'}
+            <RepeatOnce size={20} weight="regular" />
+          {:else}
+            <Repeat size={20} weight="regular" />
+          {/if}
+        </button>
+      </div>
+    </section>
+  </div>
+{/if}
 
 <!-- SUBTLE ⋮ MENU SHEET -->
 {#if menuSheetOpen}
@@ -3251,68 +3979,78 @@
 
       {#if playback?.hasTrack}
         <div class="menu-list" style="margin-bottom: 12px;">
+          {#if !nowPlayingOpen}
+            <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; void expandMiniPlayer(); }}>
+              <span class="menu-list-left">
+                <Play size={18} weight="regular" />
+                <span>open now playing</span>
+              </span>
+            </button>
+          {/if}
           {#if currentPlayingLibraryTrack}
             <button type="button" class="menu-list-item" onclick={() => { const t = currentPlayingLibraryTrack; menuSheetOpen = false; if (t) void favoriteSong(t); }}>
               <span class="menu-list-left">
                 <Heart size={18} weight={currentPlayingLibraryTrack.favorite ? 'fill' : 'regular'} />
-                <span>{currentPlayingLibraryTrack.favorite ? 'Remove from favorites' : 'Add to favorites'}</span>
+                <span>{currentPlayingLibraryTrack.favorite ? 'remove from favorites' : 'add to favorites'}</span>
               </span>
             </button>
             <button type="button" class="menu-list-item" onclick={() => { const t = currentPlayingLibraryTrack; if (t) openAddToPlaylist(t); }}>
               <span class="menu-list-left">
                 <FolderPlus size={18} weight="regular" />
-                <span>Add to playlist</span>
+                <span>add to playlist</span>
               </span>
             </button>
           {/if}
           <button type="button" class="menu-list-item" onclick={openQueue}>
             <span class="menu-list-left">
               <Queue size={18} weight="regular" />
-              <span>Playback queue</span>
+              <span>playback queue</span>
             </span>
             <span class="menu-list-value">{playback.queueCount}</span>
           </button>
           <button type="button" class="menu-list-item" onclick={() => void openTrackDetails(playback?.trackId ?? playback?.artworkKey ?? '')}>
             <span class="menu-list-left">
               <Info size={18} weight="regular" />
-              <span>Song details &amp; tags</span>
+              <span>song details &amp; tags</span>
             </span>
           </button>
           <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; sleepTimerModalOpen = true; }}>
             <span class="menu-list-left">
               <Timer size={18} weight="regular" />
-              <span>Sleep timer</span>
+              <span>sleep timer</span>
             </span>
-            <span class="menu-list-value">{playback.sleepTimerActive ? (playback.sleepTimerEndOfTrack ? 'End of track' : 'Active') : 'Off'}</span>
+            <span class="menu-list-value">{playback.sleepTimerActive ? (playback.sleepTimerEndOfTrack ? 'end of track' : 'active') : 'off'}</span>
           </button>
         </div>
       {/if}
 
       <div class="menu-list">
         {#if nativeAudioAvailable}
-          <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; void scanMusic(); }}>
-            <span class="menu-list-left">
-              <Scan size={18} weight="regular" />
-              <span>Scan device music</span>
-            </span>
-          </button>
+          {#if !initialScanDone}
+            <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; void scanMusic(); }}>
+              <span class="menu-list-left">
+                <Scan size={18} weight="regular" />
+                <span>scan all music</span>
+              </span>
+            </button>
+          {/if}
           <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; void scanFolderMusic(); }}>
             <span class="menu-list-left">
               <FolderOpen size={18} weight="regular" />
-              <span>Choose music folder</span>
+              <span>choose music folder</span>
             </span>
           </button>
         {/if}
         <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; void openAudio(); }}>
           <span class="menu-list-left">
             <MusicNote size={18} weight="regular" />
-            <span>Open audio file</span>
+            <span>open audio file</span>
           </span>
         </button>
-        <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; settings = true; settingsPage = null; }}>
+        <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; settingsReturnToNowPlaying = nowPlayingOpen; nowPlayingOpen = false; settings = true; settingsPage = null; }}>
           <span class="menu-list-left">
             <Gear size={18} weight="regular" />
-            <span>Settings &amp; Equalizer</span>
+            <span>settings &amp; equalizer</span>
           </span>
         </button>
       </div>
@@ -3338,7 +4076,7 @@
         <h2>queue</h2>
         <div class="header-actions">
           {#if queueItems.length && nativeAudioAvailable}
-            <button type="button" class="text-action" onclick={clearPlaybackQueue}>Clear</button>
+            <button type="button" class="text-action" onclick={clearPlaybackQueue}>clear</button>
           {/if}
           <button type="button" class="icon-button-ghost" aria-label="Close queue" onclick={closeQueue}>
             <CaretDown size={20} weight="regular" />
@@ -3362,7 +4100,7 @@
                 <span class="queue-number">{item.index + 1}</span>
                 <span class="queue-meta">
                   <strong dir="auto">{sanitizeTagText(item.title) || item.title}</strong>
-                  <small dir="auto">{sanitizeTagText(item.artist) || item.artist || 'Unknown artist'}</small>
+                  <small dir="auto">{sanitizeTagText(item.artist) || item.artist || 'unknown artist'}</small>
                 </span>
               </button>
               {#if nativeAudioAvailable}
@@ -3380,7 +4118,7 @@
           {/each}
         </div>
       {:else if !queueBusy}
-        <p class="inline-message">Playback queue is empty.</p>
+        <p class="inline-message">playback queue is empty.</p>
       {/if}
     </div>
   </div>
@@ -3415,11 +4153,11 @@
             </button>
           {/each}
           <button type="button" class:chosen={playback?.sleepTimerEndOfTrack} onclick={() => applySleepTimer(null, true)}>
-            End of track
+            end of track
           </button>
           {#if playback?.sleepTimerActive}
             <button type="button" class="span-full danger-btn" onclick={clearSleepTimer}>
-              Cancel timer
+              cancel timer
             </button>
           {/if}
         </div>
@@ -3456,28 +4194,28 @@
       </div>
 
       {#if detailsLoading}
-        <p class="inline-message">Loading track info…</p>
+        <p class="inline-message">loading track info…</p>
       {:else if selectedTrackDetails && metadataEditorOpen}
         <form class="details-form" onsubmit={(e) => { e.preventDefault(); void saveMetadataEdit(); }}>
-          <label class="details-field"><span>Title</span><input type="text" bind:value={metadataDraft.title} /></label>
-          <label class="details-field"><span>Artist</span><input type="text" bind:value={metadataDraft.artist} /></label>
-          <label class="details-field"><span>Album</span><input type="text" bind:value={metadataDraft.album} /></label>
-          <label class="details-field"><span>Year</span><input type="text" inputmode="numeric" bind:value={metadataDraft.year} /></label>
-          <label class="details-field"><span>Track number</span><input type="text" inputmode="numeric" bind:value={metadataDraft.trackNumber} /></label>
+          <label class="details-field"><span>title</span><input type="text" bind:value={metadataDraft.title} /></label>
+          <label class="details-field"><span>artist</span><input type="text" bind:value={metadataDraft.artist} /></label>
+          <label class="details-field"><span>album</span><input type="text" bind:value={metadataDraft.album} /></label>
+          <label class="details-field"><span>year</span><input type="text" inputmode="numeric" bind:value={metadataDraft.year} /></label>
+          <label class="details-field"><span>track number</span><input type="text" inputmode="numeric" bind:value={metadataDraft.trackNumber} /></label>
           {#if metadataMessage}<p class="inline-message">{metadataMessage}</p>{/if}
           <div style="display:flex;gap:10px;margin-top:6px;">
-            <button type="button" class="secondary-btn" style="flex:1;" onclick={() => metadataEditorOpen = false}>Cancel</button>
-            <button type="submit" class="primary-btn" style="flex:1;" disabled={metadataSaving}>Save</button>
+            <button type="button" class="secondary-btn" style="flex:1;" onclick={() => metadataEditorOpen = false}>cancel</button>
+            <button type="submit" class="primary-btn" style="flex:1;" disabled={metadataSaving}>save</button>
           </div>
         </form>
       {:else if selectedTrackDetails}
         <div class="details-grid">
-          <div class="details-item"><span>Title</span><strong dir="auto">{selectedTrackDetails.title}</strong></div>
-          <div class="details-item"><span>Artist</span><strong dir="auto">{selectedTrackDetails.artist || '—'}</strong></div>
-          <div class="details-item"><span>Album</span><strong dir="auto">{selectedTrackDetails.album || '—'}</strong></div>
-          <div class="details-item"><span>Duration</span><strong>{selectedTrackDetails.durationMs ? formatTime(selectedTrackDetails.durationMs) : '—'}</strong></div>
-          <div class="details-item"><span>Year</span><strong>{selectedTrackDetails.year ?? '—'}</strong></div>
-          <div class="details-item"><span>Source</span><strong>{selectedTrackDetails.sourceName || 'Device'}</strong></div>
+          <div class="details-item"><span>title</span><strong dir="auto">{selectedTrackDetails.title}</strong></div>
+          <div class="details-item"><span>artist</span><strong dir="auto">{selectedTrackDetails.artist || '—'}</strong></div>
+          <div class="details-item"><span>album</span><strong dir="auto">{selectedTrackDetails.album || '—'}</strong></div>
+          <div class="details-item"><span>duration</span><strong>{selectedTrackDetails.durationMs ? formatTime(selectedTrackDetails.durationMs) : '—'}</strong></div>
+          <div class="details-item"><span>year</span><strong>{selectedTrackDetails.year ?? '—'}</strong></div>
+          <div class="details-item"><span>source</span><strong>{selectedTrackDetails.sourceName || 'device'}</strong></div>
         </div>
         {#if metadataMessage}<p class="inline-message">{metadataMessage}</p>{/if}
         <div style="margin-top:14px;">
@@ -3497,7 +4235,7 @@
             };
             detailsOpen = false;
           }}>
-            Delete from device
+            delete from device
           </button>
         </div>
       {/if}
@@ -3526,8 +4264,8 @@
         <p class="inline-message">{nativeOnlyNotice}</p>
       {:else}
         <form class="playlist-form" style="margin-top:0;margin-bottom:14px;" onsubmit={(e) => { e.preventDefault(); void createPlaylistWithCurrentTrack(); }}>
-          <input type="text" placeholder="Create new playlist" bind:value={newPlaylistNameInPicker} />
-          <button type="submit" class="primary-btn" disabled={playlistPickerBusy || !newPlaylistNameInPicker.trim()}>Add</button>
+          <input type="text" placeholder="create new playlist" bind:value={newPlaylistNameInPicker} />
+          <button type="submit" class="primary-btn" disabled={playlistPickerBusy || !newPlaylistNameInPicker.trim()}>add</button>
         </form>
         <div class="menu-list">
           {#each playlists as pl (pl.id)}
@@ -3558,12 +4296,12 @@
         <h2>delete track</h2>
       </div>
       <p class="inline-message" style="margin-top:0;">
-        Delete <strong dir="auto">{deleteTargetTrack.title}</strong>? {nativeAudioAvailable ? 'This permanently removes the file from your device storage.' : 'This removes it from this browser preview.'}
+        delete <strong dir="auto">{deleteTargetTrack.title}</strong>? {nativeAudioAvailable ? 'this permanently removes the file from your device storage.' : 'this removes it from this browser preview.'}
       </p>
       {#if deleteError}<p class="inline-message" role="alert">{deleteError}</p>{/if}
       <div style="display:flex;gap:10px;margin-top:16px;">
-        <button type="button" class="secondary-btn" style="flex:1;" disabled={deleteBusy} onclick={() => deleteTargetTrack = null}>Cancel</button>
-        <button type="button" class="primary-btn" style="flex:1;" disabled={deleteBusy} onclick={confirmDeleteTrack}>Delete</button>
+        <button type="button" class="secondary-btn" style="flex:1;" disabled={deleteBusy} onclick={() => deleteTargetTrack = null}>cancel</button>
+        <button type="button" class="primary-btn" style="flex:1;" disabled={deleteBusy} onclick={confirmDeleteTrack}>delete</button>
       </div>
     </div>
   </div>
@@ -3585,9 +4323,9 @@
       {/if}
       <textarea class="backup-modal-text" readonly value={backupJsonContent}></textarea>
       <div style="display:flex;gap:10px;margin-top:12px;">
-        <button type="button" class="primary-btn" style="flex:1;" disabled={backupTransferBusy} onclick={copyBackup}>Copy JSON</button>
+        <button type="button" class="primary-btn" style="flex:1;" disabled={backupTransferBusy} onclick={copyBackup}>copy json</button>
         {#if backupShareAvailable}
-          <button type="button" class="secondary-btn" style="flex:1;" disabled={backupTransferBusy} onclick={shareBackup}>Share file</button>
+          <button type="button" class="secondary-btn" style="flex:1;" disabled={backupTransferBusy} onclick={shareBackup}>share file</button>
         {/if}
       </div>
       {#if backupExportMessage}<p class="inline-message">{backupExportMessage}</p>{/if}
@@ -3607,11 +4345,11 @@
       {#key restoreFileRevision}
         <input type="file" accept=".json,application/json" onchange={readBackupFile} disabled={backupBusy || restoreReading} />
       {/key}
-      <textarea class="backup-modal-text" placeholder="Or paste MOTE backup JSON here" bind:value={restoreText} oninput={reviewBackup}></textarea>
+      <textarea class="backup-modal-text" placeholder="or paste mote backup json here" bind:value={restoreText} oninput={reviewBackup}></textarea>
       {#if restoreMessage}<p class="inline-message">{restoreMessage}</p>{/if}
       <div style="display:flex;gap:10px;margin-top:12px;">
-        <button type="button" class="secondary-btn" style="flex:1;" disabled={backupBusy} onclick={() => restoreOpen = false}>Close</button>
-        <button type="button" class="primary-btn" style="flex:1;" disabled={backupBusy || !restoreData || restoreCompleted} onclick={restoreBackup}>Restore</button>
+        <button type="button" class="secondary-btn" style="flex:1;" disabled={backupBusy} onclick={() => restoreOpen = false}>close</button>
+        <button type="button" class="primary-btn" style="flex:1;" disabled={backupBusy || !restoreData || restoreCompleted} onclick={restoreBackup}>restore</button>
       </div>
     </div>
   </div>

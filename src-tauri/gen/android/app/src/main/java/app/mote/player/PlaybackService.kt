@@ -1,5 +1,7 @@
 package app.mote.player
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.media.audiofx.Equalizer
@@ -178,7 +180,18 @@ class PlaybackService : MediaSessionService() {
         }
         player = playbackPlayer
         playbackPlayer.addListener(playerListener)
-        session = MediaSession.Builder(this, RepeatAwareSessionPlayer(playbackPlayer)).build()
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        session = MediaSession.Builder(this, RepeatAwareSessionPlayer(playbackPlayer))
+            .setSessionActivity(sessionActivity)
+            .build()
         snapshots?.loadAsync { saved ->
             snapshotHandler.post {
                 if (destroyed || player !== playbackPlayer) return@post
@@ -259,6 +272,13 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val current = player
+        if (current == null || (!current.isPlaying && !current.playWhenReady)) {
+            stopSelf()
+        }
+    }
 
     override fun onDestroy() {
         destroyed = true

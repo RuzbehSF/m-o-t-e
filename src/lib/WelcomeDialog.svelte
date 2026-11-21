@@ -48,8 +48,8 @@
       </div>
     {:else if onboardingScanDone}
       <div class="onboarding-success">
-        <p>Found <strong>{songsCount}</strong> {songsCount === 1 ? 'song' : 'songs'}.</p>
-        <button type="button" class="primary-btn full-width" onclick={onDismiss}>Start Listening</button>
+        <p>found <strong>{songsCount}</strong> {songsCount === 1 ? 'song' : 'songs'}.</p>
+        <button type="button" class="primary-btn full-width" onclick={onDismiss}>start listening</button>
       </div>
     {:else}
       {#if !nativeAudioAvailable}
@@ -62,7 +62,7 @@
           disabled={!nativeAudioAvailable || folderActionDisabled}
           onclick={onStartScan}
         >
-          Find music on this device
+          scan all music
         </button>
         <button
           type="button"
@@ -70,10 +70,10 @@
           disabled={!nativeAudioAvailable || folderActionDisabled}
           onclick={onScanFolder}
         >
-          {folderActionDisabled ? 'Updating music sources…' : 'Choose a music folder'}
+          {folderActionDisabled ? 'updating music sources…' : 'choose a music folder'}
         </button>
         <button type="button" class="text-action onboarding-skip" onclick={onDismiss}>
-          Open player first
+          open player first
         </button>
       </div>
     {/if}
