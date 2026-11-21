@@ -601,26 +601,9 @@
   ];
   const activeSubCategoryIndex = $derived(Math.max(0, subCategories.findIndex(c => c.id === libraryCategory)));
 
-  let libSwipeStartX = 0;
-  let libSwipeStartY = 0;
-  let libSwipeActive = false;
-
-  function onLibraryPointerDown(e: PointerEvent) {
-    if (!e.isPrimary || libraryCategory === 'Hub' || selectedAlbum || selectedArtist || selectedPlaylist) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [role="listbox"], .custom-select, .song-actions')) return;
-    libSwipeStartX = e.clientX;
-    libSwipeStartY = e.clientY;
-    libSwipeActive = true;
-  }
-
-  function onLibraryPointerUp(e: PointerEvent) {
-    if (!libSwipeActive) return;
-    libSwipeActive = false;
+  function handleLibrarySwipeDelta(dx: number, dy: number) {
     if (libraryCategory === 'Hub' || selectedAlbum || selectedArtist || selectedPlaylist) return;
-    const dx = e.clientX - libSwipeStartX;
-    const dy = e.clientY - libSwipeStartY;
-    if (Math.abs(dx) < 52 || Math.abs(dx) <= Math.abs(dy) * 1.35) return;
+    if (Math.abs(dx) < 42 || Math.abs(dx) <= Math.abs(dy) * 1.15) return;
     const currentIndex = subCategories.findIndex(c => c.id === libraryCategory);
     if (currentIndex < 0) return;
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
@@ -632,8 +615,88 @@
     }
   }
 
-  function onLibraryPointerCancel() {
-    libSwipeActive = false;
+  function librarySwipeGesture(node: HTMLElement) {
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let active = false;
+    let pointerActive = false;
+
+    const isIgnoredTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      !!target.closest('input, textarea, select, [role="listbox"], .custom-select, .song-actions, .library-subtabs');
+
+    const canSwipe = () =>
+      libraryCategory !== 'Hub' && !selectedAlbum && !selectedArtist && !selectedPlaylist;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || !canSwipe() || isIgnoredTarget(e.target)) {
+        active = false;
+        return;
+      }
+      startX = lastX = e.touches[0].clientX;
+      startY = lastY = e.touches[0].clientY;
+      active = true;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1) return;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!active) return;
+      active = false;
+      const touch = e.changedTouches[0];
+      const endX = touch ? touch.clientX : lastX;
+      const endY = touch ? touch.clientY : lastY;
+      handleLibrarySwipeDelta(endX - startX, endY - startY);
+    };
+
+    const onTouchCancel = () => {
+      if (!active) return;
+      active = false;
+      handleLibrarySwipeDelta(lastX - startX, lastY - startY);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !e.isPrimary || !canSwipe() || isIgnoredTarget(e.target)) return;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      pointerActive = true;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pointerActive || e.pointerType === 'touch') return;
+      pointerActive = false;
+      handleLibrarySwipeDelta(e.clientX - startX, e.clientY - startY);
+    };
+
+    const onPointerCancel = () => {
+      pointerActive = false;
+    };
+
+    node.addEventListener('touchstart', onTouchStart, { passive: true });
+    node.addEventListener('touchmove', onTouchMove, { passive: true });
+    node.addEventListener('touchend', onTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('pointerup', onPointerUp);
+    node.addEventListener('pointercancel', onPointerCancel);
+
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', onTouchStart);
+        node.removeEventListener('touchmove', onTouchMove);
+        node.removeEventListener('touchend', onTouchEnd);
+        node.removeEventListener('touchcancel', onTouchCancel);
+        node.removeEventListener('pointerdown', onPointerDown);
+        node.removeEventListener('pointerup', onPointerUp);
+        node.removeEventListener('pointercancel', onPointerCancel);
+      },
+    };
   }
 
   // Search State
@@ -3033,12 +3096,7 @@
 
     {:else if tab === 'Library'}
       <!-- TAB 02: LIBRARY (OPENS TO 4-TILE HUB FIRST, DRILLS DOWN TO SUBTABS WITH HORIZONTAL SWIPE) -->
-      <div
-        class="library-screen"
-        onpointerdown={onLibraryPointerDown}
-        onpointerup={onLibraryPointerUp}
-        onpointercancel={onLibraryPointerCancel}
-      >
+      <div class="library-screen" use:librarySwipeGesture>
         {#if libraryCategory === 'Hub'}
           <header class="page-header">
             <div class="page-header-left">

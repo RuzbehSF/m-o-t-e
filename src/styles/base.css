@@ -682,6 +682,11 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.library-screen {
+  min-height: 100%;
+  touch-action: pan-y;
+}
+
 .library-subtabs {
   position: relative;
   display: grid;
