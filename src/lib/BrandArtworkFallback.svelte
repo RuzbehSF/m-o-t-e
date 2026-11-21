@@ -232,7 +232,7 @@
     color: var(--mote-text-secondary);
   }
   .mote-artwork-fallback.hero {
-    background: #060606;
+    background: transparent;
   }
   .mote-hero-emblem {
     width: 94%;

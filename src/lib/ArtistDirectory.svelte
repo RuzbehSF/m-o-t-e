@@ -1,15 +1,22 @@
 <script lang="ts">
-  import { CaretRight } from 'phosphor-svelte';
+  import { CaretRight, Check } from 'phosphor-svelte';
   import type { LibraryArtist } from './library';
   import { isReducedMotion } from './motion';
+  import { longPress } from './ui-actions';
 
   let {
     artists,
     alphabetical,
+    selectionMode = false,
+    selectedKeys = [],
+    onLongPress,
     onSelect,
   }: {
     artists: LibraryArtist[];
     alphabetical: boolean;
+    selectionMode?: boolean;
+    selectedKeys?: string[];
+    onLongPress?: (artist: LibraryArtist) => void;
     onSelect: (artist: LibraryArtist, sourceElement?: HTMLElement) => void;
   } = $props();
 
@@ -65,9 +72,20 @@
       <section aria-label={group.letter ? `Artists beginning with ${group.letter}` : 'Artists by track count'}>
         {#if group.letter}<h3 class="artist-group-heading" tabindex="-1">{group.letter}</h3>{/if}
         {#each group.artists as artist (artist.name)}
-          <button class="artist-row" data-artist-key={artist.name} onclick={(event) => onSelect(artist, event.currentTarget)}>
+          {@const isSelected = selectionMode && selectedKeys.includes(artist.name)}
+          <button
+            class="artist-row"
+            class:selected={isSelected}
+            data-artist-key={artist.name}
+            use:longPress={onLongPress ? () => onLongPress(artist) : undefined}
+            aria-pressed={selectionMode ? isSelected : undefined}
+            onclick={(event) => onSelect(artist, event.currentTarget)}
+          >
             <span class="artist-avatar" aria-hidden="true">
               <span class="artist-avatar-letter">{initial(artist.name)}</span>
+              {#if isSelected}
+                <span class="selection-check" aria-hidden="true"><Check size={11} weight="bold" /></span>
+              {/if}
             </span>
             <span class="collection-meta">
               <strong dir="auto">{artist.name}</strong>
@@ -75,7 +93,9 @@
                 {artist.albumCount} {artist.albumCount === 1 ? 'album' : 'albums'} · {artist.trackCount} {artist.trackCount === 1 ? 'song' : 'songs'}
               </small>
             </span>
-            <CaretRight size={16} weight="regular" />
+            {#if !selectionMode}
+              <CaretRight size={16} weight="regular" />
+            {/if}
           </button>
         {/each}
       </section>

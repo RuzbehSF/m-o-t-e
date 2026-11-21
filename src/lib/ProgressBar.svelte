@@ -163,6 +163,16 @@
         <span class="progress-thumb" class:dragging style:left={progressPercent} aria-hidden="true"></span>
       {/if}
     </div>
+    {#if dragging && clampedDuration > 0}
+      <span
+        class="progress-drag-tip"
+        class:reduced={motionReduced}
+        style:left={`clamp(26px, ${progressPercent}, calc(100% - 26px))`}
+        aria-hidden="true"
+      >
+        {formatTime(dragPositionMs)}
+      </span>
+    {/if}
   </div>
   <div class="progress-times">
     <span>{formatTime(displayPosition)}</span>
@@ -180,12 +190,44 @@
   .progress-hit {
     position: relative;
     width: 100%;
-    height: 30px;
+    height: 44px;
+    margin: -7px 0;
     display: flex;
     align-items: center;
     cursor: pointer;
     touch-action: none;
     outline: none;
+  }
+  .progress-drag-tip {
+    position: absolute;
+    bottom: calc(100% - 4px);
+    transform: translateX(-50%);
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--mote-surface-secondary);
+    border: 1px solid var(--mote-border);
+    color: var(--mote-text-primary);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+    animation: moteDragTipIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .progress-drag-tip.reduced {
+    animation: none;
+  }
+  @keyframes moteDragTipIn {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(4px) scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
   }
   .progress-block.disabled .progress-hit {
     cursor: default;

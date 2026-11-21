@@ -58,6 +58,67 @@ export function shouldDismissSheetGesture(distance: number, elapsedMs: number, h
   return distance >= 96 || (distance >= 56 && elapsedMs <= 220);
 }
 
+/** Trigger callback on ~400ms press without scrolling, suppressing the trailing click. */
+export function longPress(node: HTMLElement, callback?: () => void) {
+  let currentCallback = callback;
+  let timer: number | null = null;
+  let startX = 0;
+  let startY = 0;
+  let suppressClickUntil = 0;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (!currentCallback || !event.isPrimary || event.button > 0) return;
+    if (event.target instanceof Element && event.target.closest('details, summary, .song-actions')) return;
+    startX = event.clientX;
+    startY = event.clientY;
+    clearTimer();
+    timer = window.setTimeout(() => {
+      timer = null;
+      suppressClickUntil = performance.now() + 450;
+      currentCallback?.();
+    }, 400);
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (timer === null) return;
+    if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) clearTimer();
+  };
+
+  const onClickCapture = (event: MouseEvent) => {
+    if (performance.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  node.addEventListener('pointerdown', onPointerDown, { passive: true });
+  node.addEventListener('pointermove', onPointerMove, { passive: true });
+  node.addEventListener('pointerup', clearTimer, { passive: true });
+  node.addEventListener('pointercancel', clearTimer, { passive: true });
+  node.addEventListener('click', onClickCapture, true);
+
+  return {
+    update(nextCallback?: () => void) {
+      currentCallback = nextCallback;
+    },
+    destroy() {
+      clearTimer();
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('pointermove', onPointerMove);
+      node.removeEventListener('pointerup', clearTimer);
+      node.removeEventListener('pointercancel', clearTimer);
+      node.removeEventListener('click', onClickCapture, true);
+    },
+  };
+}
+
 /** Allow a deliberate downward drag from the sheet handle to dismiss the sheet. */
 export function sheetDismissGesture(node: HTMLElement, initialDismiss: () => void) {
   let dismiss = initialDismiss;

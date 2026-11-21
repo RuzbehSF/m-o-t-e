@@ -102,11 +102,11 @@ textarea:focus-visible {
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding: calc(18px + var(--window-inset-top, env(safe-area-inset-top))) var(--mote-gutter) calc(96px + env(safe-area-inset-bottom));
+  padding: calc(18px + var(--window-inset-top, env(safe-area-inset-top))) var(--mote-gutter) calc(86px + env(safe-area-inset-bottom));
 }
 
 .content.with-mini-player {
-  padding-bottom: calc(174px + env(safe-area-inset-bottom));
+  padding-bottom: calc(156px + env(safe-area-inset-bottom));
 }
 
 .content.in-settings {
@@ -455,6 +455,65 @@ textarea:focus-visible {
   flex: none;
 }
 
+.recent-searches {
+  margin-top: 22px;
+}
+
+.recent-search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.recent-search-chip {
+  display: inline-flex;
+  align-items: center;
+  background: var(--mote-surface);
+  border: 1px solid var(--mote-border);
+  border-radius: 999px;
+  overflow: hidden;
+  transition:
+    transform var(--mote-duration-tap) var(--mote-ease-decel),
+    border-color var(--mote-duration-nav) var(--mote-ease-inout),
+    background var(--mote-duration-nav) var(--mote-ease-inout);
+  animation: moteChipIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.recent-search-chip:active {
+  transform: scale(0.96);
+}
+
+@keyframes moteChipIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.recent-search-select {
+  border: 0;
+  background: none;
+  color: var(--mote-text-primary);
+  font-size: 13px;
+  padding: 7px 6px 7px 14px;
+  cursor: pointer;
+}
+
+.recent-search-remove {
+  border: 0;
+  background: none;
+  color: var(--mote-text-secondary);
+  display: grid;
+  place-items: center;
+  padding: 7px 10px 7px 4px;
+  cursor: pointer;
+}
+
 /* Separate Full-Screen Now Playing Destination */
 .now-playing-screen {
   position: fixed;
@@ -465,13 +524,27 @@ textarea:focus-visible {
   margin: 0 auto;
   height: 100%;
   height: 100dvh;
-  background: var(--mote-bg);
+  background:
+    radial-gradient(
+      ellipse 85% 48% at 50% 24%,
+      rgba(240, 228, 213, 0.11) 0%,
+      rgba(220, 196, 165, 0.04) 45%,
+      transparent 78%
+    ),
+    var(--mote-bg);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
   padding: calc(18px + var(--window-inset-top, env(safe-area-inset-top))) var(--mote-gutter) calc(28px + env(safe-area-inset-bottom));
   overflow-y: auto;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms var(--mote-ease-inout);
+}
+
+.now-playing-screen.swiping {
+  transition: none;
 }
 
 @media (min-width: 700px) {
@@ -624,6 +697,48 @@ textarea:focus-visible {
   border: 1px solid var(--mote-border);
   background: var(--mote-surface);
   touch-action: pan-y;
+  transform: scale(1);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms var(--mote-ease-inout);
+}
+
+.player-art-frame.dragging {
+  transition: none;
+}
+
+.player-art-frame.paused {
+  transform: scale(0.94);
+}
+
+.artwork-slide-next {
+  animation: moteArtSlideNext 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.artwork-slide-prev {
+  animation: moteArtSlidePrev 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes moteArtSlideNext {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes moteArtSlidePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
 }
 
 .player-art-frame.idle {
@@ -828,6 +943,8 @@ textarea:focus-visible {
   content: '';
   position: absolute;
   bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -1048,9 +1165,22 @@ textarea:focus-visible {
   align-items: center;
   width: 100%;
   min-height: 60px;
-  border-bottom: 1px solid var(--mote-border);
+  padding: 0 4px;
+  border-radius: var(--mote-radius-sm);
+  box-sizing: border-box;
   content-visibility: auto;
   contain-intrinsic-size: auto 60px;
+}
+
+.song-row::after {
+  content: '';
+  position: absolute;
+  left: 60px;
+  right: 4px;
+  bottom: 0;
+  height: 1px;
+  background: rgba(41, 37, 33, 0.55);
+  pointer-events: none;
 }
 
 .song-row.menu-open {
@@ -1059,12 +1189,66 @@ textarea:focus-visible {
   contain: none;
 }
 
-.song-row:last-child {
-  border-bottom: 0;
+.song-row:last-child::after,
+.song-row.active::after {
+  display: none;
+}
+
+.song-row.active {
+  background: var(--mote-surface);
 }
 
 .song-row.active .song-info strong {
   color: var(--mote-accent);
+}
+
+.song-playing-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--mote-radius-sm);
+  background: rgba(8, 8, 7, 0.58);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 13px;
+}
+
+.eq-bars span {
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--mote-accent);
+  animation: moteRowEq 0.9s ease-in-out infinite alternate;
+}
+
+.eq-bars span:nth-child(1) {
+  height: 6px;
+  animation-delay: 0s;
+}
+
+.eq-bars span:nth-child(2) {
+  height: 12px;
+  animation-delay: 0.25s;
+}
+
+.eq-bars span:nth-child(3) {
+  height: 8px;
+  animation-delay: 0.5s;
+}
+
+.song-playing-overlay.paused .eq-bars span {
+  animation: none;
+  height: 4px;
+}
+
+@keyframes moteRowEq {
+  from { height: 4px; }
+  to { height: 13px; }
 }
 
 .song-main {
@@ -1408,6 +1592,8 @@ textarea:focus-visible {
 
 .playlist-form input {
   flex: 1;
+  border-radius: 999px;
+  padding: 11px 18px;
 }
 
 .playlist-list-row span {
@@ -1454,23 +1640,27 @@ textarea:focus-visible {
   opacity: 0.3;
 }
 
-/* Floating Pill Bottom Navigation */
-.bottom-nav {
+/* Unified Edge-to-Edge Bottom Dock (Mini Player + Navigation) */
+.bottom-dock {
   position: fixed;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 32px);
-  max-width: 608px;
-  height: 60px;
-  padding: 4px;
+  width: 100%;
+  max-width: 640px;
   background: var(--mote-surface);
-  border: 1px solid var(--mote-border);
-  border-radius: 999px;
+  border-top: 1px solid var(--mote-border);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 40;
+  box-sizing: border-box;
+}
+
+.bottom-nav {
+  width: 100%;
+  height: 66px;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 40;
   box-sizing: border-box;
 }
 
@@ -1490,78 +1680,64 @@ textarea:focus-visible {
   height: 100%;
 }
 
-.nav-active-pill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: calc(100% / 3);
-  border-radius: 999px;
-  background: var(--mote-text-primary);
-  border: 1px solid var(--mote-text-primary);
-  pointer-events: none;
-  z-index: 0;
-  transition: transform var(--mote-duration-nav) var(--mote-ease-inout);
-}
-
 .nav-tab {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   grid-row: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 4px 10px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
   background: transparent;
-  color: var(--mote-text-disabled);
+  color: var(--mote-text-secondary);
 }
 
 .nav-tab.active {
   color: var(--mote-bg);
 }
 
-/* Mini Player (shown above Floating Pill BottomNav on Home, Library & Search) */
+/* Mini Player (70px top tier inside Unified Bottom Dock) */
 .mini-player {
-  position: fixed;
-  bottom: calc(82px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(100% - 32px);
-  max-width: 608px;
-  background: var(--mote-surface);
-  border: 1px solid var(--mote-border);
-  border-radius: var(--mote-radius);
-  padding: 8px 12px 8px 8px;
+  position: relative;
+  width: 100%;
+  height: 70px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--mote-border);
   display: flex;
   align-items: center;
   gap: 12px;
-  z-index: 45;
+  box-sizing: border-box;
   overflow: hidden;
+  touch-action: none;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms var(--mote-ease-inout);
 }
 
-.mini-bg-progress {
+.mini-player.swiping {
+  transition: none;
+}
+
+.mini-top-progress {
   position: absolute;
-  inset: 0;
-  z-index: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(41, 37, 33, 0.55);
   pointer-events: none;
+  z-index: 2;
 }
 
-.mini-bg-progress-fill {
+.mini-top-progress-fill {
   display: block;
   height: 100%;
-  background: rgba(240, 228, 213, 0.08);
+  background: var(--mote-accent);
   transition: width 0.25s linear;
-}
-
-.mini-bg-progress-fill.has-edge {
-  border-right: 1px solid rgba(220, 196, 165, 0.28);
 }
 
 .mini-open {
@@ -1679,7 +1855,7 @@ textarea:focus-visible {
 .player-error,
 .queue-notice {
   position: fixed;
-  bottom: calc(86px + env(safe-area-inset-bottom));
+  bottom: calc(128px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 40px);
@@ -1703,6 +1879,144 @@ textarea:focus-visible {
   color: var(--mote-text-secondary);
   display: grid;
   place-items: center;
+}
+
+/* Multi-Select Mode */
+.selection-topbar {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 640px;
+  padding: calc(12px + var(--window-inset-top, env(safe-area-inset-top))) var(--mote-gutter) 12px;
+  background: var(--mote-surface);
+  border-bottom: 1px solid var(--mote-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 48;
+  box-sizing: border-box;
+  animation: moteBarSlideDown 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.selection-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.selection-topbar-left strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mote-text-primary);
+  letter-spacing: 0.03em;
+}
+
+.selection-dock {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 640px;
+  background: var(--mote-surface);
+  border-top: 1px solid var(--mote-border);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 6px;
+  z-index: 50;
+  box-sizing: border-box;
+  animation: moteBarSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.selection-action-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--mote-radius-sm);
+  background: transparent;
+  color: var(--mote-text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: transform var(--mote-duration-tap) var(--mote-ease-decel), background 160ms ease;
+}
+
+.selection-action-btn:active {
+  transform: scale(0.95);
+  background: var(--mote-surface-secondary);
+}
+
+.selection-action-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.selection-check {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--mote-accent);
+  color: var(--mote-bg);
+  border: 2px solid var(--mote-bg);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.selection-check.inline {
+  position: static;
+  margin: 0 auto;
+  border: 0;
+}
+
+.song-row.selected,
+.album-grid-card.selected,
+.artist-row.selected,
+.playlist-list-row.selected {
+  background: var(--mote-surface);
+}
+
+.album-grid-card.selected,
+.playlist-list-row.selected {
+  border-color: rgba(220, 196, 165, 0.45);
+}
+
+.album-grid-art,
+.playlist-cover-wrap,
+.artist-avatar {
+  position: relative;
+}
+
+.playlist-cover-wrap {
+  display: inline-flex;
+  flex: none;
+}
+
+@keyframes moteBarSlideDown {
+  from { opacity: 0; transform: translate(-50%, -10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes moteBarSlideUp {
+  from { opacity: 0; transform: translate(-50%, 14px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 /* Sheets & Overlays */
@@ -1958,7 +2272,7 @@ textarea:focus-visible {
 
 /* Settings */
 .settings-section {
-  margin-top: 28px;
+  margin-top: 24px;
 }
 
 .settings-section h2 {

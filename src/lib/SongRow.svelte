@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { DotsThreeVertical, FolderPlus, Heart, Info, ListPlus, Playlist, Trash } from 'phosphor-svelte';
+  import { Check, DotsThreeVertical, FolderPlus, Heart, Info, ListPlus, Playlist, Trash } from 'phosphor-svelte';
   import Artwork from './Artwork.svelte';
   import { formatTime } from './audio';
   import type { LibraryTrack } from './library';
   import { sanitizeTagText } from './browser-audio-metadata';
+  import { longPress } from './ui-actions';
 
   let {
     song,
@@ -13,6 +14,9 @@
     isPlaying = false,
     pending = false,
     queuePending = false,
+    selectionMode = false,
+    selected = false,
+    onLongPress,
     onPlay,
     onFavorite,
     onAdd,
@@ -27,6 +31,9 @@
     isPlaying?: boolean;
     pending?: boolean;
     queuePending?: boolean;
+    selectionMode?: boolean;
+    selected?: boolean;
+    onLongPress?: () => void;
     onPlay: (id: number) => void;
     onFavorite?: (song: LibraryTrack) => void;
     onAdd?: (song: LibraryTrack) => void;
@@ -127,21 +134,42 @@
   const hasActions = $derived(Boolean(onFavorite || onQueueNext || onQueue || onAdd || onDetails || onDelete));
 </script>
 
-<div class="song-row" class:active class:menu-open={menuOpen}>
+<div
+  class="song-row"
+  class:active
+  class:selected
+  class:menu-open={menuOpen}
+  use:longPress={onLongPress}
+>
   <button
     type="button"
     class="song-main"
     onclick={() => onPlay(song.id)}
-    aria-label={`Play ${cleanTitle}`}
+    aria-label={selectionMode ? `${selected ? 'Deselect' : 'Select'} ${cleanTitle}` : `Play ${cleanTitle}`}
     aria-current={active ? 'true' : undefined}
+    aria-pressed={selectionMode ? selected : undefined}
   >
     {#if indexLabel !== undefined}
       <span class="song-index" class:active aria-label={active && isPlaying ? 'Currently playing' : undefined}>
-        {indexLabel}
+        {#if selected}
+          <span class="selection-check inline" aria-hidden="true"><Check size={11} weight="bold" /></span>
+        {:else}
+          {indexLabel}
+        {/if}
       </span>
     {:else}
       <span class="song-art-container">
         <Artwork id={song.id} className="song-art" previewSrc={song.previewArtwork} cacheKey={artworkCacheKey} />
+        {#if active && !selected}
+          <span class="song-playing-overlay" class:paused={!isPlaying} aria-hidden="true">
+            <span class="eq-bars">
+              <span></span><span></span><span></span>
+            </span>
+          </span>
+        {/if}
+        {#if selected}
+          <span class="selection-check" aria-hidden="true"><Check size={11} weight="bold" /></span>
+        {/if}
       </span>
     {/if}
     <span class="song-info">
@@ -153,7 +181,7 @@
     {/if}
   </button>
 
-  {#if hasActions}
+  {#if hasActions && !selectionMode}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <details
       class="song-actions"

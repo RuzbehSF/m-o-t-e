@@ -8,6 +8,7 @@
     CaretDown,
     CaretRight,
     CaretUp,
+    Check,
     DotsThreeVertical,
     DownloadSimple,
     FolderOpen,
@@ -15,6 +16,7 @@
     Gear,
     Heart,
     Info,
+    ListPlus,
     MagnifyingGlass,
     MusicNote,
     Pause,
@@ -63,7 +65,9 @@
   } from './lib/audio';
   import {
     addPlaylistTrack,
+    addPlaylistTracks,
     appendLibraryTrack,
+    appendLibraryTracks,
     autoSyncLibrary,
     clearPlaybackHistory,
     createPlaylist,
@@ -144,7 +148,7 @@
   import { MAX_BACKUP_BYTES, parseBackup, summarizeBackup, type BackupSummary } from './lib/backup';
   import { animateSharedRect, EASING, isReducedMotion, MOTION_DURATION } from './lib/motion';
   import { isNativeFeatureUnavailable } from './lib/native-bridge';
-  import { dialogFocus, listReorderGesture, sheetDismissGesture } from './lib/ui-actions';
+  import { dialogFocus, listReorderGesture, longPress, sheetDismissGesture } from './lib/ui-actions';
   import { registerAndroidBack } from './lib/android-back';
 
   type LibraryCategory = 'Hub' | 'Songs' | 'Albums' | 'Artists' | 'Playlists';
@@ -295,7 +299,7 @@
       if (!seen.has(track.id)) {
         seen.add(track.id);
         list.push(track);
-        if (list.length >= 5) break;
+        if (list.length >= 3) break;
       }
     }
     return list;
@@ -385,6 +389,10 @@
   let artSwipeStartX = 0;
   let artSwipeStartY = 0;
   let artSwiping = false;
+  let artDragging = $state(false);
+  let artDragX = $state(0);
+  let artSlideDir = $state<'next' | 'prev' | null>(null);
+  let artSlideTimer: number | null = null;
   let artLastTapAt = 0;
   let artLastTapX = 0;
   let artLastTapY = 0;
@@ -410,10 +418,34 @@
     artSwipeStartX = e.clientX;
     artSwipeStartY = e.clientY;
     artSwiping = true;
+    artDragging = false;
+    artDragX = 0;
+  }
+  function onArtPointerMove(e: PointerEvent) {
+    if (!artSwiping || !e.isPrimary) return;
+    const dx = e.clientX - artSwipeStartX;
+    const dy = e.clientY - artSwipeStartY;
+    if (!artDragging) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+        artSwiping = false;
+        return;
+      }
+      artDragging = true;
+      try { nowPlayingArtEl?.setPointerCapture(e.pointerId); } catch {}
+    }
+    if (!motionReduced) {
+      artDragX = Math.max(-96, Math.min(96, dx * 0.65));
+    }
   }
   function onArtPointerUp(e: PointerEvent) {
     if (!artSwiping) return;
+    if (nowPlayingArtEl?.hasPointerCapture(e.pointerId)) {
+      try { nowPlayingArtEl.releasePointerCapture(e.pointerId); } catch {}
+    }
     artSwiping = false;
+    artDragging = false;
+    artDragX = 0;
     const dx = e.clientX - artSwipeStartX;
     const dy = e.clientY - artSwipeStartY;
     if (Math.abs(dx) < 16 && Math.abs(dy) < 16) {
@@ -432,9 +464,24 @@
     if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
     const goNext = rtl ? dx > 0 : dx < 0;
+    if (!motionReduced) {
+      artSlideDir = goNext ? 'next' : 'prev';
+      if (artSlideTimer !== null) window.clearTimeout(artSlideTimer);
+      artSlideTimer = window.setTimeout(() => {
+        artSlideDir = null;
+        artSlideTimer = null;
+      }, 320);
+    }
     void skipTrack(goNext);
   }
-  function onArtPointerCancel() { artSwiping = false; }
+  function onArtPointerCancel(e?: PointerEvent) {
+    if (e && nowPlayingArtEl?.hasPointerCapture(e.pointerId)) {
+      try { nowPlayingArtEl.releasePointerCapture(e.pointerId); } catch {}
+    }
+    artSwiping = false;
+    artDragging = false;
+    artDragX = 0;
+  }
 
   // Listening session logger
   type ListeningProgress = { id: string; trackId: number; uri: string; startedAt: number; durationMs: number; lastPositionMs: number; lastSampleAt: number; lastSavedAt: number };
@@ -713,6 +760,41 @@
   let moreSearch = $state(false);
   let searchSequence = 0;
   const searchCategories: SearchCategory[] = ['All', 'Songs', 'Albums', 'Artists'];
+  const RECENT_SEARCHES_KEY = 'mote-recent-searches';
+
+  function readRecentSearches(): string[] {
+    try {
+      const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 6) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  let recentSearches = $state<string[]>(readRecentSearches());
+
+  function saveRecentSearches(items: string[]) {
+    recentSearches = items;
+    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items)); } catch {}
+  }
+
+  function recordRecentSearch(term: string) {
+    const clean = term.trim();
+    if (!clean) return;
+    const needle = clean.toLocaleLowerCase();
+    const next = [clean, ...recentSearches.filter(item => item.toLocaleLowerCase() !== needle)].slice(0, 6);
+    saveRecentSearches(next);
+  }
+
+  function removeRecentSearch(term: string) {
+    saveRecentSearches(recentSearches.filter(item => item !== term));
+  }
+
+  function clearRecentSearches() {
+    saveRecentSearches([]);
+  }
 
   function normalizeSearchText(value: string) {
     return value.normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase();
@@ -761,6 +843,68 @@
     }
   }
 
+  let nowPlayingScreenEl = $state<HTMLDivElement>();
+  let npSwipeOffsetY = $state(0);
+  let npSwiping = $state(false);
+  let npSwipePointerId = -1;
+  let npSwipeStartX = 0;
+  let npSwipeStartY = 0;
+  let npSwipeStartTime = 0;
+
+  function onNpPointerDown(event: PointerEvent) {
+    if (event.button > 0) return;
+    if (event.target instanceof Element && event.target.closest('button, input, .progress-hit')) return;
+    npSwipePointerId = event.pointerId;
+    npSwipeStartX = event.clientX;
+    npSwipeStartY = event.clientY;
+    npSwipeStartTime = performance.now();
+    npSwiping = false;
+    npSwipeOffsetY = 0;
+  }
+
+  function onNpPointerMove(event: PointerEvent) {
+    if (event.pointerId !== npSwipePointerId) return;
+    const dx = event.clientX - npSwipeStartX;
+    const dy = event.clientY - npSwipeStartY;
+    if (!npSwiping) {
+      if ((nowPlayingScreenEl?.scrollTop ?? 0) > 2) {
+        npSwipePointerId = -1;
+        return;
+      }
+      if (dy > 12 && dy > Math.abs(dx) * 1.25) {
+        npSwiping = true;
+        try { nowPlayingScreenEl?.setPointerCapture(event.pointerId); } catch {}
+      } else if (Math.abs(dx) > 16 || dy < -12) {
+        npSwipePointerId = -1;
+        return;
+      } else {
+        return;
+      }
+    }
+    npSwipeOffsetY = Math.max(0, dy * 0.65);
+  }
+
+  function finishNpSwipe(event: PointerEvent, commit: boolean) {
+    if (event.pointerId !== npSwipePointerId) return;
+    if (nowPlayingScreenEl?.hasPointerCapture(event.pointerId)) {
+      try { nowPlayingScreenEl.releasePointerCapture(event.pointerId); } catch {}
+    }
+    const wasSwiping = npSwiping;
+    const dy = event.clientY - npSwipeStartY;
+    const elapsed = Math.max(1, performance.now() - npSwipeStartTime);
+    const velocity = dy / elapsed;
+
+    npSwiping = false;
+    npSwipePointerId = -1;
+
+    if (wasSwiping && commit && (dy > 72 || (dy > 28 && velocity > 0.45))) {
+      npSwipeOffsetY = 0;
+      nowPlayingOpen = false;
+      return;
+    }
+    npSwipeOffsetY = 0;
+  }
+
   // Sheets & Modals (accessible from subtle Menu & actions)
   let menuSheetOpen = $state(false);
   let queueOpen = $state(false);
@@ -784,6 +928,7 @@
   let metadataDraft = $state({ title: '', artist: '', album: '', genre: '', trackNumber: '', discNumber: '', year: '' });
 
   let playlistPickerTrack = $state<LibraryTrack | null>(null);
+  let playlistPickerTrackIds = $state<number[]>([]);
   let newPlaylistNameInPicker = $state('');
   let playlistPickerBusy = $state(false);
 
@@ -1796,22 +1941,36 @@
   function openAddToPlaylist(song: LibraryTrack) {
     menuSheetOpen = false;
     playlistPickerTrack = song;
+    playlistPickerTrackIds = [];
     newPlaylistNameInPicker = '';
   }
 
   function closeAddToPlaylist() {
-    if (!playlistPickerBusy) playlistPickerTrack = null;
+    if (!playlistPickerBusy) {
+      playlistPickerTrack = null;
+      playlistPickerTrackIds = [];
+    }
   }
 
   async function addTrackToSpecificPlaylist(playlistId: number, name: string) {
-    if (!playlistPickerTrack || playlistPickerBusy || !nativeAudioAvailable) return;
+    const targetIds = playlistPickerTrackIds.length ? playlistPickerTrackIds : (playlistPickerTrack ? [playlistPickerTrack.id] : []);
+    if (!targetIds.length || playlistPickerBusy || !nativeAudioAvailable) return;
     playlistPickerBusy = true;
     try {
-      await addPlaylistTrack(playlistId, playlistPickerTrack.id);
+      if (targetIds.length === 1) {
+        await addPlaylistTrack(playlistId, targetIds[0]);
+      } else {
+        await addPlaylistTracks(playlistId, targetIds);
+      }
       await refreshPlaylists();
       if (selectedPlaylist?.id === playlistId) await refreshVisiblePlaylistItems();
-      showQueueNotice(`Added "${playlistPickerTrack.title}" to ${name}.`);
+      showQueueNotice(
+        playlistPickerTrack
+          ? `Added "${playlistPickerTrack.title}" to ${name}.`
+          : `Added ${targetIds.length} songs to ${name}.`
+      );
       playlistPickerTrack = null;
+      playlistPickerTrackIds = [];
     } catch (error) {
       showQueueNotice(String(error));
     } finally {
@@ -1821,14 +1980,20 @@
 
   async function createPlaylistWithCurrentTrack() {
     const name = newPlaylistNameInPicker.trim();
-    if (!name || !playlistPickerTrack || playlistPickerBusy || !nativeAudioAvailable) return;
+    const targetIds = playlistPickerTrackIds.length ? playlistPickerTrackIds : (playlistPickerTrack ? [playlistPickerTrack.id] : []);
+    if (!name || !targetIds.length || playlistPickerBusy || !nativeAudioAvailable) return;
     playlistPickerBusy = true;
     try {
       const newId = await createPlaylist(name);
-      await addPlaylistTrack(newId, playlistPickerTrack.id);
+      if (targetIds.length === 1) {
+        await addPlaylistTrack(newId, targetIds[0]);
+      } else {
+        await addPlaylistTracks(newId, targetIds);
+      }
       await refreshPlaylists();
       showQueueNotice(`Created "${name}".`);
       playlistPickerTrack = null;
+      playlistPickerTrackIds = [];
     } catch (error) {
       showQueueNotice(String(error));
     } finally {
@@ -2346,12 +2511,257 @@
     return closed;
   }
 
+  type SelectionKind = 'songs' | 'albums' | 'artists' | 'playlists';
+  let selectionKind = $state<SelectionKind | null>(null);
+  let selectedIds = $state<string[]>([]);
+  let selectionMenuOpen = $state(false);
+  let selectionBusy = $state(false);
+  let batchDeleteConfirmOpen = $state(false);
+
+  function albumKey(album: LibraryAlbum): string {
+    return `${album.title}\0${album.artist ?? ''}`;
+  }
+
+  function isSelected(kind: SelectionKind, key: string): boolean {
+    return selectionKind === kind && selectedIds.includes(key);
+  }
+
+  function enterSelection(kind: SelectionKind, key: string) {
+    triggerHaptic(15);
+    selectionKind = kind;
+    selectedIds = [key];
+    selectionMenuOpen = false;
+  }
+
+  function toggleSelection(kind: SelectionKind, key: string) {
+    if (selectionKind !== kind) {
+      enterSelection(kind, key);
+      return;
+    }
+    if (selectedIds.includes(key)) {
+      const next = selectedIds.filter(item => item !== key);
+      if (!next.length) clearSelection();
+      else selectedIds = next;
+    } else {
+      selectedIds = [...selectedIds, key];
+    }
+  }
+
+  function clearSelection() {
+    selectionKind = null;
+    selectedIds = [];
+    selectionMenuOpen = false;
+    selectionBusy = false;
+    batchDeleteConfirmOpen = false;
+  }
+
+  function currentSelectableKeys(): string[] {
+    if (selectionKind === 'songs') {
+      if (tab === 'Home') return homeRecentTracks.map(t => String(t.id));
+      if (tab === 'Search') return searchResults.map(t => String(t.id));
+      if (tab === 'Library') {
+        if (libraryCategory === 'Albums' && selectedAlbum) return collectionTracks.map(t => String(t.id));
+        if (libraryCategory === 'Artists' && selectedArtist) return collectionTracks.map(t => String(t.id));
+        if (libraryCategory === 'Songs') return displayedSongs.map(t => String(t.id));
+      }
+    } else if (selectionKind === 'albums') {
+      return displayedAlbums.map(albumKey);
+    } else if (selectionKind === 'artists') {
+      return displayedArtists.map(a => a.name);
+    } else if (selectionKind === 'playlists') {
+      return displayedPlaylists.map(p => String(p.id));
+    }
+    return [];
+  }
+
+  const allCurrentSelected = $derived.by(() => {
+    const keys = currentSelectableKeys();
+    return keys.length > 0 && keys.every(k => selectedIds.includes(k));
+  });
+
+  function selectAllCurrent() {
+    const keys = currentSelectableKeys();
+    if (!keys.length) return;
+    if (allCurrentSelected) {
+      clearSelection();
+    } else {
+      selectedIds = keys;
+    }
+  }
+
+  $effect(() => {
+    void tab;
+    void libraryCategory;
+    void selectedAlbum;
+    void selectedArtist;
+    void selectedPlaylist;
+    if (settings || nowPlayingOpen) clearSelection();
+  });
+
+  async function resolveSelectedTrackIds(): Promise<number[]> {
+    if (!selectionKind || !selectedIds.length) return [];
+    if (selectionKind === 'songs') {
+      return selectedIds.map(Number).filter(n => Number.isFinite(n));
+    }
+    const ids: number[] = [];
+    const seen = new Set<number>();
+    const pushTracks = (list: LibraryTrack[]) => {
+      for (const t of list) {
+        if (!seen.has(t.id)) {
+          seen.add(t.id);
+          ids.push(t.id);
+        }
+      }
+    };
+    if (selectionKind === 'albums') {
+      for (const key of selectedIds) {
+        const album = displayedAlbums.find(a => albumKey(a) === key);
+        if (!album) continue;
+        const tracks = await getAlbumTracks(album.title, album.artist ?? null, 0);
+        pushTracks(tracks);
+      }
+    } else if (selectionKind === 'artists') {
+      for (const name of selectedIds) {
+        const tracks = await getArtistTracks(name, 0);
+        pushTracks(tracks);
+      }
+    } else if (selectionKind === 'playlists') {
+      for (const idStr of selectedIds) {
+        const items = await listPlaylistItems(Number(idStr), 0, 500);
+        for (const item of items) {
+          if (item.available && !seen.has(item.trackId)) {
+            seen.add(item.trackId);
+            ids.push(item.trackId);
+          }
+        }
+      }
+    }
+    return ids;
+  }
+
+  async function handleSelectionPlay(shuffle = false) {
+    if (selectionBusy || !selectedIds.length) return;
+    selectionBusy = true;
+    try {
+      const trackIds = await resolveSelectedTrackIds();
+      if (!trackIds.length) {
+        showQueueNotice('No playable tracks selected.');
+        return;
+      }
+      if (!nativeAudioAvailable) {
+        await playBrowserPreviewTrack(trackIds[0], songs);
+      } else {
+        const startIdx = shuffle ? Math.floor(Math.random() * trackIds.length) : 0;
+        await playLibraryQueue(trackIds, startIdx);
+        if (shuffle) await setShuffle(true);
+        await refreshPlayback(true);
+      }
+      clearSelection();
+    } catch (error) {
+      showQueueNotice(String(error));
+    } finally {
+      selectionBusy = false;
+    }
+  }
+
+  async function handleSelectionQueue(playNext: boolean) {
+    if (selectionBusy || !selectedIds.length || !nativeAudioAvailable) return;
+    selectionBusy = true;
+    try {
+      const trackIds = await resolveSelectedTrackIds();
+      if (!trackIds.length) return;
+      await appendLibraryTracks(trackIds, playNext);
+      await refreshPlayback(true);
+      showQueueNotice(playNext ? `Playing ${trackIds.length} next.` : `Added ${trackIds.length} to queue.`);
+      clearSelection();
+    } catch (error) {
+      showQueueNotice(String(error));
+    } finally {
+      selectionBusy = false;
+    }
+  }
+
+  async function handleSelectionAddToPlaylist() {
+    if (selectionBusy || !selectedIds.length) return;
+    selectionBusy = true;
+    try {
+      const trackIds = await resolveSelectedTrackIds();
+      if (!trackIds.length) return;
+      playlistPickerTrack = null;
+      playlistPickerTrackIds = trackIds;
+      newPlaylistNameInPicker = '';
+      clearSelection();
+    } catch (error) {
+      showQueueNotice(String(error));
+    } finally {
+      selectionBusy = false;
+    }
+  }
+
+  async function handleSelectionFavorite(favorite: boolean) {
+    if (selectionBusy || selectionKind !== 'songs' || !selectedIds.length) return;
+    selectionBusy = true;
+    selectionMenuOpen = false;
+    try {
+      const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+      for (const id of ids) {
+        if (nativeAudioAvailable) await setFavorite(id, favorite);
+      }
+      const idSet = new Set(ids);
+      const patch = (list: LibraryTrack[]) => list.map(t => idSet.has(t.id) ? { ...t, favorite } : t);
+      songs = patch(songs);
+      recentlyPlayed = patch(recentlyPlayed);
+      collectionTracks = patch(collectionTracks);
+      searchResults = patch(searchResults);
+      showQueueNotice(favorite ? `Added ${ids.length} to favorites.` : `Removed ${ids.length} from favorites.`);
+      clearSelection();
+    } catch (error) {
+      showQueueNotice(String(error));
+    } finally {
+      selectionBusy = false;
+    }
+  }
+
+  async function confirmBatchDelete() {
+    if (selectionBusy || !selectedIds.length) return;
+    selectionBusy = true;
+    try {
+      if (selectionKind === 'songs') {
+        const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+        for (const id of ids) {
+          if (nativeAudioAvailable) await deleteTrackFromDevice(id);
+        }
+        const idSet = new Set(ids);
+        songs = songs.filter(t => !idSet.has(t.id));
+        recentlyPlayed = recentlyPlayed.filter(t => !idSet.has(t.id));
+        collectionTracks = collectionTracks.filter(t => !idSet.has(t.id));
+        searchResults = searchResults.filter(t => !idSet.has(t.id));
+        showQueueNotice(`Deleted ${ids.length} ${ids.length === 1 ? 'song' : 'songs'}.`);
+      } else if (selectionKind === 'playlists') {
+        const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+        for (const id of ids) {
+          await deletePlaylist(id);
+        }
+        await refreshPlaylists();
+        showQueueNotice(`Deleted ${ids.length} ${ids.length === 1 ? 'playlist' : 'playlists'}.`);
+      }
+      clearSelection();
+    } catch (error) {
+      showQueueNotice(String(error));
+    } finally {
+      selectionBusy = false;
+    }
+  }
+
   function handleBackAction(): boolean {
     if (closeOpenInlinePopovers()) return true;
+    if (batchDeleteConfirmOpen) { batchDeleteConfirmOpen = false; return true; }
+    if (selectionMenuOpen) { selectionMenuOpen = false; return true; }
+    if (selectionKind !== null) { clearSelection(); return true; }
     if (deleteTargetTrack) { deleteTargetTrack = null; return true; }
     if (restoreOpen) { restoreOpen = false; return true; }
     if (backupJsonModalOpen) { backupJsonModalOpen = false; return true; }
-    if (playlistPickerTrack) { closeAddToPlaylist(); return true; }
+    if (playlistPickerTrack || playlistPickerTrackIds.length) { closeAddToPlaylist(); return true; }
     if (sleepTimerModalOpen) { sleepTimerModalOpen = false; return true; }
     if (metadataEditorOpen) { metadataEditorOpen = false; return true; }
     if (detailsOpen) { detailsOpen = false; return true; }
@@ -2593,7 +3003,6 @@
             >
               <div>
                 <strong>tactile feedback</strong>
-                <small>subtle vibration on playback controls</small>
               </div>
               <span class="switch" class:on={hapticsEnabled} role="switch" aria-checked={hapticsEnabled}>
                 <span class="switch-knob"></span>
@@ -2609,7 +3018,6 @@
             >
               <div>
                 <strong>reduce motion</strong>
-                <small>disable continuous orbital &amp; transition motion</small>
               </div>
               <span class="switch" class:on={userReducedMotion} role="switch" aria-checked={userReducedMotion}>
                 <span class="switch-knob"></span>
@@ -2629,14 +3037,12 @@
             }}>
               <div>
                 <strong>music sources &amp; index</strong>
-                <small>folders, scan media, library health</small>
               </div>
               <CaretRight size={16} weight="regular" />
             </button>
             <button type="button" class="toggle-row" onclick={() => settingsPage = 'backup'}>
               <div>
                 <strong>backup &amp; restore</strong>
-                <small>export or import favorites, playlists &amp; edits</small>
               </div>
               <CaretRight size={16} weight="regular" />
             </button>
@@ -2835,7 +3241,7 @@
       <!-- TAB 01: HOME (CALM MUSIC DASHBOARD — NEVER THE FULL NOW PLAYING SCREEN) -->
       <div class="home-screen">
         <header class="home-header">
-          <MoteLogo size={22} showWordmark wordmarkSize={15} />
+          <MoteLogo size={32} showWordmark wordmarkSize={18} />
           <div class="header-actions">
             <button
               type="button"
@@ -2848,9 +3254,47 @@
           </div>
         </header>
 
-        {#if continueListeningTrack || playback?.hasTrack}
-          <!-- C. Continue Listening (Single featured orbital editorial card) -->
-          <section aria-label="Continue listening">
+        {#if hasMiniPlayer || continueListeningTrack || playback?.hasTrack}
+          {#if hasMiniPlayer}
+            <!-- C. Quick Bento Row (replaces duplicate Continue Listening when Mini Player is active) -->
+            <section aria-label="Quick actions">
+              <div class="library-hub-grid home-bento-grid">
+                <button
+                  type="button"
+                  class="library-tile"
+                  onclick={() => void shuffleAllSongs()}
+                >
+                  <span class="library-tile-icon" aria-hidden="true">
+                    <Shuffle size={22} weight="regular" />
+                  </span>
+                  <span class="library-tile-foot">
+                    <span>shuffle library</span>
+                    <CaretRight size={14} weight="regular" />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="library-tile"
+                  onclick={() => {
+                    pushNavSnapshot();
+                    songsFilterFavorites = true;
+                    tab = 'Library';
+                    void openLibraryCategory('Songs', false);
+                  }}
+                >
+                  <span class="library-tile-icon" aria-hidden="true">
+                    <Heart size={22} weight="regular" />
+                  </span>
+                  <span class="library-tile-foot">
+                    <span>favorites</span>
+                    <CaretRight size={14} weight="regular" />
+                  </span>
+                </button>
+              </div>
+            </section>
+          {:else}
+            <!-- C. Continue Listening (Single featured editorial card) -->
+            <section aria-label="Continue listening">
             <div class="section-heading">
               <h2>continue listening</h2>
               {#if playback?.hasTrack}
@@ -2980,9 +3424,10 @@
                 </button>
               </div>
             {/if}
-          </section>
+            </section>
+          {/if}
 
-          <!-- D. Recently Played (Up to 5 deduplicated recently played tracks) -->
+          <!-- D. Recently Played (Up to 3 deduplicated recently played tracks) -->
           {#if homeRecentTracks.length > 0}
             <section aria-label="Recently played">
               <div class="section-heading">
@@ -3008,7 +3453,12 @@
                     isPlaying={playback?.playing ?? false}
                     pending={favoritePending.includes(song.id)}
                     queuePending={queueAdding}
-                    onPlay={(id) => playSong(id, recentlyPlayed.length ? recentlyPlayed : songs)}
+                    selectionMode={selectionKind === 'songs'}
+                    selected={isSelected('songs', String(song.id))}
+                    onLongPress={() => enterSelection('songs', String(song.id))}
+                    onPlay={(id) => selectionKind === 'songs'
+                      ? toggleSelection('songs', String(id))
+                      : playSong(id, recentlyPlayed.some(t => t.id === id) ? recentlyPlayed : songs)}
                     onFavorite={favoriteSong}
                     onAdd={openAddToPlaylist}
                     onQueue={(s) => addSongToQueue(s, false)}
@@ -3315,7 +3765,10 @@
                         isPlaying={playback?.playing ?? false}
                         pending={favoritePending.includes(song.id)}
                         queuePending={queueAdding}
-                        onPlay={(id) => playSong(id, displayedSongs)}
+                        selectionMode={selectionKind === 'songs'}
+                        selected={isSelected('songs', String(song.id))}
+                        onLongPress={() => enterSelection('songs', String(song.id))}
+                        onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playSong(id, displayedSongs)}
                         onFavorite={favoriteSong}
                         onAdd={openAddToPlaylist}
                         onQueue={(s) => addSongToQueue(s, false)}
@@ -3394,7 +3847,10 @@
                         isPlaying={playback?.playing ?? false}
                         pending={favoritePending.includes(song.id)}
                         queuePending={queueAdding}
-                        onPlay={playCollectionTrack}
+                        selectionMode={selectionKind === 'songs'}
+                        selected={isSelected('songs', String(song.id))}
+                        onLongPress={() => enterSelection('songs', String(song.id))}
+                        onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playCollectionTrack(id)}
                         onFavorite={favoriteSong}
                         onAdd={openAddToPlaylist}
                         onQueue={(s) => addSongToQueue(s, false)}
@@ -3424,9 +3880,21 @@
                     <!-- Two-Column Square Album Artwork Grid -->
                     <div class="album-grid">
                       {#each displayedAlbums as album (`${album.title}\0${album.artist ?? ''}`)}
-                        <button type="button" class="album-grid-card" onclick={() => openAlbum(album)}>
+                        {@const key = albumKey(album)}
+                        {@const selected = isSelected('albums', key)}
+                        <button
+                          type="button"
+                          class="album-grid-card"
+                          class:selected
+                          use:longPress={() => enterSelection('albums', key)}
+                          aria-pressed={selectionKind === 'albums' ? selected : undefined}
+                          onclick={() => selectionKind === 'albums' ? toggleSelection('albums', key) : openAlbum(album)}
+                        >
                           <span class="album-grid-art">
                             <Artwork id={album.coverTrackId} className="player-art-image" iconSize={28} />
+                            {#if selected}
+                              <span class="selection-check" aria-hidden="true"><Check size={11} weight="bold" /></span>
+                            {/if}
                           </span>
                           <span class="album-grid-meta">
                             <strong dir="auto">{album.title}</strong>
@@ -3481,7 +3949,10 @@
                         isPlaying={playback?.playing ?? false}
                         pending={favoritePending.includes(song.id)}
                         queuePending={queueAdding}
-                        onPlay={playCollectionTrack}
+                        selectionMode={selectionKind === 'songs'}
+                        selected={isSelected('songs', String(song.id))}
+                        onLongPress={() => enterSelection('songs', String(song.id))}
+                        onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playCollectionTrack(id)}
                         onFavorite={favoriteSong}
                         onAdd={openAddToPlaylist}
                         onQueue={(s) => addSongToQueue(s, false)}
@@ -3506,7 +3977,10 @@
                     <ArtistDirectory
                       artists={displayedArtists}
                       alphabetical={artistSort === 'name'}
-                      onSelect={(artist) => openArtist(artist)}
+                      selectionMode={selectionKind === 'artists'}
+                      selectedKeys={selectionKind === 'artists' ? selectedIds : []}
+                      onLongPress={(artist) => enterSelection('artists', artist.name)}
+                      onSelect={(artist) => selectionKind === 'artists' ? toggleSelection('artists', artist.name) : openArtist(artist)}
                     />
                     {#if moreArtists}
                       <button type="button" class="secondary-btn load-more" onclick={async () => { const next = await getArtists(artists.length); artists = [...artists, ...next]; moreArtists = next.length === 100; }}>
@@ -3641,11 +4115,27 @@
                   {#if displayedPlaylists.length}
                     <div class="collection-list">
                       {#each displayedPlaylists as pl (pl.id)}
-                        <button type="button" class="playlist-list-row" onclick={() => openPlaylist(pl)}>
-                          <PlaylistCover choice={playlistCovers[String(pl.id)] ?? 'default'} />
+                        {@const key = String(pl.id)}
+                        {@const selected = isSelected('playlists', key)}
+                        <button
+                          type="button"
+                          class="playlist-list-row"
+                          class:selected
+                          use:longPress={() => enterSelection('playlists', key)}
+                          aria-pressed={selectionKind === 'playlists' ? selected : undefined}
+                          onclick={() => selectionKind === 'playlists' ? toggleSelection('playlists', key) : openPlaylist(pl)}
+                        >
+                          <span class="playlist-cover-wrap">
+                            <PlaylistCover choice={playlistCovers[String(pl.id)] ?? 'default'} />
+                            {#if selected}
+                              <span class="selection-check" aria-hidden="true"><Check size={11} weight="bold" /></span>
+                            {/if}
+                          </span>
                           <span dir="auto">{pl.name}</span>
                           <small>{pl.trackCount}</small>
-                          <CaretRight size={16} weight="regular" />
+                          {#if selectionKind !== 'playlists'}
+                            <CaretRight size={16} weight="regular" />
+                          {/if}
                         </button>
                       {/each}
                     </div>
@@ -3683,6 +4173,11 @@
             bind:value={query}
             oncompositionstart={() => searchComposing = true}
             oncompositionend={() => searchComposing = false}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' && query.trim()) {
+                recordRecentSearch(query);
+              }
+            }}
           />
           {#if query}
             <button type="button" aria-label="Clear search" onclick={() => { query = ''; searchInput?.focus(); }}>
@@ -3717,11 +4212,43 @@
         {/if}
 
         {#if !query.trim()}
-          <div class="center-empty">
-            <MoteLogo size={36} />
-            <h2>find your music</h2>
-            <p>search your songs, albums and artists</p>
-          </div>
+          {#if recentSearches.length > 0}
+            <section class="recent-searches" aria-label="Recent searches">
+              <div class="section-heading">
+                <h2>recent searches</h2>
+                <button type="button" class="section-heading-action" onclick={clearRecentSearches}>
+                  <span>clear</span>
+                </button>
+              </div>
+              <div class="recent-search-chips">
+                {#each recentSearches as term (term)}
+                  <div class="recent-search-chip">
+                    <button
+                      type="button"
+                      class="recent-search-select"
+                      onclick={() => { query = term; searchInput?.focus(); }}
+                    >
+                      {term}
+                    </button>
+                    <button
+                      type="button"
+                      class="recent-search-remove"
+                      aria-label={`Remove ${term} from recent searches`}
+                      onclick={() => removeRecentSearch(term)}
+                    >
+                      <X size={12} weight="regular" />
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            </section>
+          {:else}
+            <div class="center-empty">
+              <MoteLogo size={36} />
+              <h2>find your music</h2>
+              <p>search your songs, albums and artists</p>
+            </div>
+          {/if}
         {:else}
           {@const showSongs = (searchCategory === 'All' || searchCategory === 'Songs') && searchResults.length > 0}
           {@const showAlbums = (searchCategory === 'All' || searchCategory === 'Albums') && searchAlbumMatches.length > 0}
@@ -3744,7 +4271,17 @@
                       isPlaying={playback?.playing ?? false}
                       pending={favoritePending.includes(song.id)}
                       queuePending={queueAdding}
-                      onPlay={playSearchTrack}
+                      selectionMode={selectionKind === 'songs'}
+                      selected={isSelected('songs', String(song.id))}
+                      onLongPress={() => enterSelection('songs', String(song.id))}
+                      onPlay={(id) => {
+                        if (selectionKind === 'songs') {
+                          toggleSelection('songs', String(id));
+                          return;
+                        }
+                        recordRecentSearch(query);
+                        void playSearchTrack(id);
+                      }}
                       onFavorite={favoriteSong}
                       onAdd={openAddToPlaylist}
                       onQueue={(s) => addSongToQueue(s, false)}
@@ -3803,17 +4340,90 @@
     {/if}
   </main>
 
-  <!-- PERSISTENT MINI PLAYER (VISIBLE ACROSS HOME, LIBRARY, AND SEARCH WHEN MUSIC IS LOADED) -->
-  {#if hasMiniPlayer && playback}
-    <MiniPlayer
-      {playback}
-      artwork={playerArtwork}
-      title={displayTrackTitle}
-      artist={displayTrackArtist}
-      {motionReduced}
-      onToggle={toggle}
-      onExpand={expandMiniPlayer}
-    />
+  <!-- UNIFIED BOTTOM DOCK: MINI PLAYER + NAVIGATION -->
+  {#if selectionKind !== null && !settings && !nowPlayingOpen}
+    <div class="selection-topbar" role="region" aria-label="Selection controls">
+      <div class="selection-topbar-left">
+        <button type="button" class="icon-button-ghost" aria-label="Exit selection" onclick={clearSelection}>
+          <X size={20} weight="regular" />
+        </button>
+        <strong>{selectedIds.length} selected</strong>
+      </div>
+      <button type="button" class="text-action" onclick={selectAllCurrent}>
+        {allCurrentSelected ? 'deselect all' : 'select all'}
+      </button>
+    </div>
+
+    <div class="selection-dock" role="toolbar" aria-label="Batch actions">
+      {#if selectionKind === 'songs'}
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionQueue(true)}>
+          <ListPlus size={20} weight="regular" />
+          <span>play next</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionQueue(false)}>
+          <Plus size={20} weight="regular" />
+          <span>queue</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionAddToPlaylist()}>
+          <PlaylistIcon size={20} weight="regular" />
+          <span>playlist</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy} aria-label="More selection actions" onclick={() => selectionMenuOpen = true}>
+          <DotsThreeVertical size={20} weight="bold" />
+          <span>more</span>
+        </button>
+      {:else if selectionKind === 'albums' || selectionKind === 'artists'}
+        <button type="button" class="selection-action-btn" disabled={selectionBusy} onclick={() => void handleSelectionPlay(false)}>
+          <Play size={20} weight="fill" />
+          <span>play</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionPlay(true)}>
+          <Shuffle size={20} weight="regular" />
+          <span>shuffle</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionQueue(false)}>
+          <Plus size={20} weight="regular" />
+          <span>queue</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionAddToPlaylist()}>
+          <PlaylistIcon size={20} weight="regular" />
+          <span>playlist</span>
+        </button>
+      {:else if selectionKind === 'playlists'}
+        <button type="button" class="selection-action-btn" disabled={selectionBusy} onclick={() => void handleSelectionPlay(false)}>
+          <Play size={20} weight="fill" />
+          <span>play</span>
+        </button>
+        <button type="button" class="selection-action-btn" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => void handleSelectionQueue(false)}>
+          <Plus size={20} weight="regular" />
+          <span>queue</span>
+        </button>
+        <button type="button" class="selection-action-btn danger" disabled={selectionBusy || !nativeAudioAvailable} onclick={() => batchDeleteConfirmOpen = true}>
+          <Trash size={20} weight="regular" />
+          <span>delete</span>
+        </button>
+      {/if}
+    </div>
+  {:else if (hasMiniPlayer && playback) || (!settings && !nowPlayingOpen)}
+    <div class="bottom-dock">
+      {#if hasMiniPlayer && playback}
+        <MiniPlayer
+          {playback}
+          artwork={playerArtwork}
+          title={displayTrackTitle}
+          artist={displayTrackArtist}
+          {motionReduced}
+          onToggle={toggle}
+          onExpand={expandMiniPlayer}
+          onNext={() => void skipTrack(true)}
+          onPrevious={() => void skipTrack(false)}
+        />
+      {/if}
+
+      {#if !settings && !nowPlayingOpen}
+        <BottomNavigation activeTab={tab} onSelect={switchTab} />
+      {/if}
+    </div>
   {/if}
 
   {#if playerError}
@@ -3826,15 +4436,25 @@
   {#if queueNotice}
     <div class="queue-notice" role="status">{queueNotice}</div>
   {/if}
-
-  {#if !settings && !nowPlayingOpen}
-    <BottomNavigation activeTab={tab} onSelect={switchTab} />
-  {/if}
 </div>
 
 <!-- SEPARATE FULL-SCREEN DESTINATION: NOW PLAYING -->
 {#if nowPlayingOpen && playback?.hasTrack}
-  <div class="now-playing-screen" role="dialog" aria-modal="true" aria-label="Now Playing">
+  <div
+    class="now-playing-screen"
+    class:swiping={npSwiping}
+    bind:this={nowPlayingScreenEl}
+    role="dialog"
+    aria-modal="true"
+    aria-label="Now Playing"
+    tabindex="-1"
+    style:transform={npSwipeOffsetY > 0 ? `translateY(${npSwipeOffsetY}px)` : undefined}
+    style:opacity={npSwipeOffsetY > 0 ? Math.max(0.65, 1 - npSwipeOffsetY / 380) : undefined}
+    onpointerdown={onNpPointerDown}
+    onpointermove={onNpPointerMove}
+    onpointerup={(e) => finishNpSwipe(e, true)}
+    onpointercancel={(e) => finishNpSwipe(e, false)}
+  >
     <header class="now-playing-topbar">
       <div class="now-playing-topbar-left">
         <button
@@ -3848,20 +4468,6 @@
       </div>
       <h2 class="now-playing-topbar-title">now playing</h2>
       <div class="now-playing-topbar-right">
-        <button
-          type="button"
-          class="icon-button-ghost"
-          class:active-icon={audioLabEnabled}
-          aria-label="Equalizer"
-          onclick={() => {
-            settingsReturnToNowPlaying = true;
-            nowPlayingOpen = false;
-            settings = true;
-            settingsPage = 'playback';
-          }}
-        >
-          <SlidersHorizontal size={20} weight="regular" />
-        </button>
         <button
           type="button"
           class="icon-button-ghost"
@@ -3886,10 +4492,17 @@
       <div
         class="player-art-frame"
         class:idle={!playerArtwork}
+        class:paused={!playback.playing && !motionReduced}
+        class:dragging={artDragging}
         role="region"
         aria-label="Current track artwork"
         bind:this={nowPlayingArtEl}
+        style:transform={artDragX !== 0
+          ? `translateX(${artDragX}px) scale(${((!playback.playing && !motionReduced ? 0.94 : 1) * (1 - Math.abs(artDragX) / 900)).toFixed(4)})`
+          : undefined}
+        style:opacity={artDragX !== 0 ? Math.max(0.58, 1 - Math.abs(artDragX) / 220) : undefined}
         onpointerdown={onArtPointerDown}
+        onpointermove={onArtPointerMove}
         onpointerup={onArtPointerUp}
         onpointercancel={onArtPointerCancel}
       >
@@ -3900,7 +4513,9 @@
           {#key playback.artworkKey}
             <img
               class="player-art-image art-image"
-              class:artwork-crossfade-in={!motionReduced}
+              class:artwork-crossfade-in={!motionReduced && !artSlideDir}
+              class:artwork-slide-next={!motionReduced && artSlideDir === 'next'}
+              class:artwork-slide-prev={!motionReduced && artSlideDir === 'prev'}
               src={playerArtwork}
               alt={displayTrackTitle}
             />
@@ -3963,7 +4578,7 @@
           disabled={shuffleBusy}
           onclick={toggleShuffle}
         >
-          <Shuffle size={20} weight="regular" />
+          <Shuffle size={20} weight={playback.shuffleEnabled ? 'bold' : 'regular'} />
         </button>
 
         <button
@@ -4005,9 +4620,9 @@
           onclick={toggleRepeat}
         >
           {#if playback.repeatMode === 'one'}
-            <RepeatOnce size={20} weight="regular" />
+            <RepeatOnce size={20} weight="bold" />
           {:else}
-            <Repeat size={20} weight="regular" />
+            <Repeat size={20} weight={playback.repeatMode !== 'off' ? 'bold' : 'regular'} />
           {/if}
         </button>
       </div>
@@ -4071,6 +4686,13 @@
               <Info size={18} weight="regular" />
               <span>song details &amp; tags</span>
             </span>
+          </button>
+          <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; settingsReturnToNowPlaying = nowPlayingOpen; nowPlayingOpen = false; settings = true; settingsPage = 'playback'; }}>
+            <span class="menu-list-left">
+              <SlidersHorizontal size={18} weight="regular" />
+              <span>equalizer</span>
+            </span>
+            <span class="menu-list-value">{audioLabEnabled ? 'active' : 'off'}</span>
           </button>
           <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; sleepTimerModalOpen = true; }}>
             <span class="menu-list-left">
@@ -4302,7 +4924,7 @@
 {/if}
 
 <!-- ADD TO PLAYLIST SHEET -->
-{#if playlistPickerTrack}
+{#if playlistPickerTrack || playlistPickerTrackIds.length}
   <div class="sheet-overlay" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) closeAddToPlaylist(); }}>
     <div
       class="sheet-panel"
@@ -4334,6 +4956,73 @@
           {/each}
         </div>
       {/if}
+    </div>
+  </div>
+{/if}
+
+<!-- SELECTION OVERFLOW SHEET -->
+{#if selectionMenuOpen && selectionKind === 'songs'}
+  <div class="sheet-overlay" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) selectionMenuOpen = false; }}>
+    <div
+      class="sheet-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="More selection actions"
+      tabindex="-1"
+      use:dialogFocus={() => selectionMenuOpen = false}
+      use:sheetDismissGesture={() => selectionMenuOpen = false}
+    >
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2>{selectedIds.length} {selectedIds.length === 1 ? 'song' : 'songs'}</h2>
+        <button type="button" class="icon-button-ghost" aria-label="Close" onclick={() => selectionMenuOpen = false}><X size={20} weight="regular" /></button>
+      </div>
+      <div class="menu-list">
+        <button type="button" class="menu-list-item" disabled={selectionBusy} onclick={() => void handleSelectionFavorite(true)}>
+          <span class="menu-list-left">
+            <Heart size={18} weight="fill" />
+            <span>add to favorites</span>
+          </span>
+        </button>
+        <button type="button" class="menu-list-item" disabled={selectionBusy} onclick={() => void handleSelectionFavorite(false)}>
+          <span class="menu-list-left">
+            <Heart size={18} weight="regular" />
+            <span>remove from favorites</span>
+          </span>
+        </button>
+        <button type="button" class="menu-list-item" disabled={selectionBusy} onclick={() => { selectionMenuOpen = false; batchDeleteConfirmOpen = true; }}>
+          <span class="menu-list-left" style="color: var(--mote-text-primary);">
+            <Trash size={18} weight="regular" />
+            <span>delete selected</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- BATCH DELETE CONFIRMATION SHEET -->
+{#if batchDeleteConfirmOpen && selectionKind !== null}
+  <div class="sheet-overlay" role="presentation" onclick={(e) => { if (e.target === e.currentTarget && !selectionBusy) batchDeleteConfirmOpen = false; }}>
+    <div
+      class="sheet-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Delete selected items"
+      tabindex="-1"
+      use:dialogFocus={() => { if (!selectionBusy) batchDeleteConfirmOpen = false; }}
+    >
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2>delete {selectionKind === 'playlists' ? 'playlists' : 'tracks'}</h2>
+      </div>
+      <p class="inline-message" style="margin-top:0;">
+        delete <strong>{selectedIds.length}</strong> selected {selectionKind === 'playlists' ? (selectedIds.length === 1 ? 'playlist' : 'playlists') : (selectedIds.length === 1 ? 'song' : 'songs')}?
+      </p>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button type="button" class="secondary-btn" style="flex:1;" disabled={selectionBusy} onclick={() => batchDeleteConfirmOpen = false}>cancel</button>
+        <button type="button" class="primary-btn" style="flex:1;" disabled={selectionBusy} onclick={() => void confirmBatchDelete()}>delete</button>
+      </div>
     </div>
   </div>
 {/if}
