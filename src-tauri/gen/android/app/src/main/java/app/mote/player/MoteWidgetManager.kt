@@ -242,20 +242,22 @@ object MoteWidgetManager {
         val views = RemoteViews(context.packageName, R.layout.widget_compact_2x2)
         val palette = palette(context)
         views.setInt(R.id.widget_compact_root, "setBackgroundResource", R.drawable.widget_background_compact)
+        views.setInt(R.id.widget_glass_rim, "setBackgroundResource", R.drawable.widget_glass_rim)
         views.setInt(R.id.widget_play_pause, "setBackgroundResource", R.drawable.widget_button_ivory)
         views.setTextColor(R.id.widget_title, palette.primary)
         views.setTextColor(R.id.widget_artist, palette.secondary)
         views.setTextColor(R.id.widget_idle_title, palette.secondary)
-        views.setInt(R.id.widget_idle_brand, "setColorFilter", palette.primary)
         if (!state.hasTrack) {
             views.setViewVisibility(R.id.widget_art, View.GONE)
             views.setViewVisibility(R.id.widget_overlay, View.GONE)
+            views.setViewVisibility(R.id.widget_compact_brand, View.GONE)
             views.setViewVisibility(R.id.widget_idle_view, View.VISIBLE)
             views.setViewVisibility(R.id.widget_play_pause, View.GONE)
             views.setTextViewText(R.id.widget_title, "mote")
             views.setTextViewText(R.id.widget_artist, "Tap to open")
         } else {
             views.setViewVisibility(R.id.widget_idle_view, View.GONE)
+            views.setViewVisibility(R.id.widget_compact_brand, View.VISIBLE)
             views.setViewVisibility(R.id.widget_play_pause, View.VISIBLE)
             views.setTextViewText(R.id.widget_title, state.title ?: "Selected audio")
             views.setTextViewText(R.id.widget_artist, state.artist ?: "On this device")
@@ -294,12 +296,17 @@ object MoteWidgetManager {
         val palette = palette(context)
         views.setInt(R.id.widget_wide_root, "setBackgroundResource", R.drawable.widget_background_wide)
         views.setInt(R.id.widget_art, "setBackgroundResource", R.drawable.widget_art_rounded)
+        views.setInt(R.id.widget_controls, "setBackgroundResource", R.drawable.widget_glass_deck)
+        views.setInt(R.id.widget_idle_pill, "setBackgroundResource", R.drawable.widget_glass_deck)
+        views.setInt(R.id.widget_shuffle, "setBackgroundResource", R.drawable.widget_button_glass)
+        views.setInt(R.id.widget_prev, "setBackgroundResource", R.drawable.widget_button_glass)
+        views.setInt(R.id.widget_next, "setBackgroundResource", R.drawable.widget_button_glass)
         views.setInt(R.id.widget_play_pause, "setBackgroundResource", R.drawable.widget_button_ivory)
         views.setInt(R.id.widget_prev, "setColorFilter", palette.primary)
         views.setInt(R.id.widget_next, "setColorFilter", palette.primary)
-        views.setInt(R.id.widget_art_fallback, "setColorFilter", palette.primary)
         views.setTextColor(R.id.widget_title, palette.primary)
         views.setTextColor(R.id.widget_artist, palette.secondary)
+        views.setTextColor(R.id.widget_idle_pill_text, palette.secondary)
         views.setTextViewText(R.id.widget_title, state.title ?: "mote")
         views.setTextViewText(
             R.id.widget_artist,
@@ -317,6 +324,7 @@ object MoteWidgetManager {
         }
 
         views.setViewVisibility(R.id.widget_controls, if (state.hasTrack) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_idle_pill, if (state.hasTrack) View.GONE else View.VISIBLE)
         views.setImageViewResource(
             R.id.widget_play_pause,
             if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
@@ -336,6 +344,7 @@ object MoteWidgetManager {
         views.setOnClickPendingIntent(R.id.widget_wide_root, openAppPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_art, openAppPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_title, openAppPendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_idle_pill, openAppPendingIntent)
         if (state.hasTrack) {
             views.setOnClickPendingIntent(R.id.widget_play_pause, createActionPendingIntent(context, ACTION_PLAY_PAUSE, 201))
             views.setOnClickPendingIntent(R.id.widget_next, createActionPendingIntent(context, ACTION_NEXT, 202))

@@ -14,12 +14,33 @@
         android:scaleType="centerCrop"
         android:contentDescription="@null" />
 
-    <!-- Flat scrim overlay for readability -->
+    <!-- Translucent scrim for readability -->
     <ImageView
         android:id="@+id/widget_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/widget_scrim"
+        android:contentDescription="@null" />
+
+    <!-- Specular Liquid Glass rim over artwork & card -->
+    <ImageView
+        android:id="@+id/widget_glass_rim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_glass_rim"
+        android:contentDescription="@null" />
+
+    <!-- Subtle top-left brand emblem when playing -->
+    <ImageView
+        android:id="@+id/widget_compact_brand"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentTop="true"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="12dp"
+        android:src="@drawable/ic_widget_mote_mark"
+        android:alpha="0.92"
         android:contentDescription="@null" />
 
     <!-- Idle state fallback -->
@@ -34,8 +55,8 @@
 
         <ImageView
             android:id="@+id/widget_idle_brand"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:src="@drawable/ic_widget_mote_mark"
             android:contentDescription="@null" />
 
@@ -47,7 +68,7 @@
             android:text="mote"
             android:textColor="@color/mote_text_secondary"
             android:textSize="12sp"
-            android:letterSpacing="0.22"
+            android:letterSpacing="0.24"
             android:fontFamily="sans-serif-light" />
     </LinearLayout>
 
@@ -72,7 +93,7 @@
             android:maxLines="1"
             android:text="mote"
             android:textColor="@color/mote_text_primary"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:fontFamily="sans-serif-medium" />
 
         <TextView
@@ -84,10 +105,10 @@
             android:maxLines="1"
             android:text="Sound, without noise."
             android:textColor="@color/mote_text_secondary"
-            android:textSize="11sp" />
+            android:textSize="11.5sp" />
     </LinearLayout>
 
-    <!-- Play/Pause Button (Bottom Right) -->
+    <!-- Liquid Glass Pearl Play/Pause Button (Bottom Right) -->
     <ImageView
         android:id="@+id/widget_play_pause"
         android:layout_width="44dp"

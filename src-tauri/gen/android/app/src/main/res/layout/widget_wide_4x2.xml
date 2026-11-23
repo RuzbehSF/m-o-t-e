@@ -7,13 +7,15 @@
     android:clipToOutline="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="14dp">
 
-    <!-- Left: Album Art Canvas -->
+    <!-- Left: Large Frosted Glass Album Art Canvas -->
     <RelativeLayout
-        android:layout_width="84dp"
-        android:layout_height="84dp"
-        android:layout_gravity="center_vertical">
+        android:layout_width="112dp"
+        android:layout_height="112dp"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/widget_art_rounded"
+        android:clipToOutline="true">
 
         <ImageView
             android:id="@+id/widget_art"
@@ -24,31 +26,38 @@
             android:scaleType="centerCrop"
             android:contentDescription="@null" />
 
-        <!-- Fallback icon when no artwork -->
+        <!-- Subtle specular rim around artwork -->
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_art_rounded"
+            android:alpha="0.45"
+            android:contentDescription="@null" />
+
+        <!-- Fallback emblem when no artwork -->
         <ImageView
             android:id="@+id/widget_art_fallback"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_centerInParent="true"
             android:src="@drawable/ic_widget_mote_mark"
             android:visibility="gone"
             android:contentDescription="@null" />
     </RelativeLayout>
 
-    <!-- Right: Track information and controls -->
+    <!-- Right: Track info anchored top + Liquid Glass Control Deck anchored bottom -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="14dp"
         android:layout_weight="1"
-        android:gravity="center_vertical"
         android:orientation="vertical">
 
-        <!-- Track title and artist -->
+        <!-- Top: Title, Artist & subtle MOTE mark -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="top"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -65,7 +74,7 @@
                     android:maxLines="1"
                     android:text="mote"
                     android:textColor="@color/mote_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:fontFamily="sans-serif-medium" />
 
                 <TextView
@@ -77,24 +86,44 @@
                     android:maxLines="1"
                     android:text="Sound, without noise."
                     android:textColor="@color/mote_text_secondary"
-                    android:textSize="11.5sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
+
+            <ImageView
+                android:id="@+id/widget_wide_brand"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="2dp"
+                android:src="@drawable/ic_widget_mote_mark"
+                android:alpha="0.88"
+                android:contentDescription="@null" />
         </LinearLayout>
 
-        <!-- Playback controls; hidden when there is no active track. -->
+        <!-- Flexible spacer anchors info cleanly top and glass deck cleanly bottom -->
+        <ImageView
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:contentDescription="@null" />
+
+        <!-- Bottom: Frosted Liquid Glass Control Deck (visible when track active) -->
         <LinearLayout
             android:id="@+id/widget_controls"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_height="56dp"
+            android:background="@drawable/widget_glass_deck"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
 
             <!-- Shuffle -->
             <ImageView
                 android:id="@+id/widget_shuffle"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/widget_button_glass"
                 android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_shuffle"
@@ -109,36 +138,69 @@
             <!-- Skip Previous -->
             <ImageView
                 android:id="@+id/widget_prev"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="8dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/widget_button_glass"
+                android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_prev"
                 android:contentDescription="Previous track" />
 
-            <!-- Play / Pause Button -->
+            <ImageView
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:contentDescription="@null" />
+
+            <!-- Play / Pause Pearl Orb -->
             <ImageView
                 android:id="@+id/widget_play_pause"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
                 android:background="@drawable/widget_button_ivory"
-                android:padding="12dp"
+                android:padding="11dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_play"
                 android:contentDescription="Play or pause" />
 
+            <ImageView
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:contentDescription="@null" />
+
             <!-- Skip Next -->
             <ImageView
                 android:id="@+id/widget_next"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="8dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/widget_button_glass"
+                android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_next"
                 android:contentDescription="Next track" />
 
+        </LinearLayout>
+
+        <!-- Idle Glass CTA Pill when no track is loaded -->
+        <LinearLayout
+            android:id="@+id/widget_idle_pill"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:background="@drawable/widget_glass_deck"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_idle_pill_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="tap to open mote"
+                android:textColor="@color/mote_text_secondary"
+                android:textSize="12sp"
+                android:letterSpacing="0.06"
+                android:fontFamily="sans-serif-medium" />
         </LinearLayout>
     </LinearLayout>
 
