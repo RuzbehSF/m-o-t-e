@@ -18,6 +18,7 @@
     Info,
     ListPlus,
     MagnifyingGlass,
+    Moon,
     MusicNote,
     Pause,
     PencilSimple,
@@ -32,6 +33,7 @@
     SkipBack,
     SkipForward,
     SlidersHorizontal,
+    Sun,
     Timer,
     Trash,
     UploadSimple,
@@ -131,6 +133,9 @@
     type UserDataBackup,
   } from './lib/library';
   import MoteLogo from './lib/MoteLogo.svelte';
+  import MoteWave from './lib/MoteWave.svelte';
+  import RadialTimerDial from './lib/RadialTimerDial.svelte';
+  import DotMatrixText from './lib/DotMatrixText.svelte';
   import BottomNavigation, { type Tab } from './lib/BottomNavigation.svelte';
   import BrandArtworkFallback from './lib/BrandArtworkFallback.svelte';
   import Artwork from './lib/Artwork.svelte';
@@ -141,7 +146,7 @@
   import MiniPlayer, { type MiniPlayerRefs } from './lib/MiniPlayer.svelte';
   import ArtistDirectory from './lib/ArtistDirectory.svelte';
   import ArtistAlbums from './lib/ArtistAlbums.svelte';
-  import CustomSelect, { type SelectOption } from './lib/CustomSelect.svelte';
+  import type { SelectOption } from './lib/CustomSelect.svelte';
   import WelcomeDialog from './lib/WelcomeDialog.svelte';
   import { clearArtworkCache, prepareArtwork } from './lib/artwork';
   import { readBrowserAudioMetadata, sanitizeTagText } from './lib/browser-audio-metadata';
@@ -182,7 +187,55 @@
   // Navigation & View State (Always opens on Home; Library opens on Hub with 4 tiles; Now Playing is a separate full-screen destination)
   let tab = $state<Tab>('Home');
   let libraryCategory = $state<LibraryCategory>('Hub');
+  let libraryOptionsOpen = $state(false);
   let nowPlayingOpen = $state(false);
+
+  $effect(() => {
+    void tab;
+    void libraryCategory;
+    libraryOptionsOpen = false;
+  });
+  let nowPlayingClosing = $state(false);
+  let nowPlayingCloseTimer: number | null = null;
+  let themeMode = $state<'dark' | 'light'>(
+    typeof localStorage !== 'undefined' && localStorage.getItem('mote-theme') === 'light' ? 'light' : 'dark'
+  );
+
+  $effect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.theme = themeMode;
+    const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.content = themeMode === 'light' ? '#F2F4F8' : '#06070A';
+  });
+
+  function toggleThemeMode() {
+    themeMode = themeMode === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('mote-theme', themeMode); } catch {}
+    triggerHaptic(10);
+  }
+
+  function closeNowPlaying(immediate = false) {
+    if (!nowPlayingOpen) {
+      nowPlayingClosing = false;
+      return;
+    }
+    if (immediate || motionReduced || documentHidden) {
+      if (nowPlayingCloseTimer !== null) { window.clearTimeout(nowPlayingCloseTimer); nowPlayingCloseTimer = null; }
+      nowPlayingClosing = false;
+      nowPlayingOpen = false;
+      npSwipeOffsetY = 0;
+      return;
+    }
+    if (nowPlayingClosing) return;
+    nowPlayingClosing = true;
+    if (nowPlayingCloseTimer !== null) window.clearTimeout(nowPlayingCloseTimer);
+    nowPlayingCloseTimer = window.setTimeout(() => {
+      nowPlayingCloseTimer = null;
+      nowPlayingClosing = false;
+      nowPlayingOpen = false;
+      npSwipeOffsetY = 0;
+    }, 240);
+  }
   let settings = $state(false);
   let settingsPage = $state<SettingsPage | null>(null);
   let tabPageEnter = $state(false);
@@ -392,6 +445,7 @@
   let artDragging = $state(false);
   let artDragX = $state(0);
   let artSlideDir = $state<'next' | 'prev' | null>(null);
+  let trackTransitionCounter = $state(0);
   let artSlideTimer: number | null = null;
   let artLastTapAt = 0;
   let artLastTapX = 0;
@@ -445,10 +499,10 @@
     }
     artSwiping = false;
     artDragging = false;
-    artDragX = 0;
     const dx = e.clientX - artSwipeStartX;
     const dy = e.clientY - artSwipeStartY;
     if (Math.abs(dx) < 16 && Math.abs(dy) < 16) {
+      artDragX = 0;
       const now = performance.now();
       if (now - artLastTapAt <= 320 && Math.hypot(e.clientX - artLastTapX, e.clientY - artLastTapY) <= 44) {
         artLastTapAt = 0;
@@ -461,16 +515,19 @@
       return;
     }
     artLastTapAt = 0;
-    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) {
+      artDragX = 0;
+      return;
+    }
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
     const goNext = rtl ? dx > 0 : dx < 0;
     if (!motionReduced) {
-      artSlideDir = goNext ? 'next' : 'prev';
-      if (artSlideTimer !== null) window.clearTimeout(artSlideTimer);
-      artSlideTimer = window.setTimeout(() => {
-        artSlideDir = null;
-        artSlideTimer = null;
-      }, 320);
+      artDragX = goNext ? -42 : 42;
+      window.setTimeout(() => {
+        artDragX = 0;
+      }, 90);
+    } else {
+      artDragX = 0;
     }
     void skipTrack(goNext);
   }
@@ -659,7 +716,110 @@
     if (nextIndex >= 0 && nextIndex < subCategories.length) {
       triggerHaptic(8);
       void openLibraryCategory(subCategories[nextIndex].id);
+    } else if (nextIndex < 0) {
+      triggerHaptic(8);
+      switchTab('Home');
+    } else {
+      triggerHaptic(8);
+      switchTab('Search');
     }
+  }
+
+  const MAIN_TABS: Tab[] = ['Home', 'Library', 'Search'];
+
+  function handleMainTabSwipeDelta(dx: number, dy: number) {
+    if (settings || nowPlayingOpen || selectionKind !== null) return;
+    if (tab === 'Library' && libraryCategory !== 'Hub' && !selectedAlbum && !selectedArtist && !selectedPlaylist) return;
+    if (Math.abs(dx) < 54 || Math.abs(dx) <= Math.abs(dy) * 1.45) return;
+    const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
+    const step = (rtl ? dx > 0 : dx < 0) ? 1 : -1;
+    const currentIndex = MAIN_TABS.indexOf(tab);
+    const nextIndex = currentIndex + step;
+    if (nextIndex >= 0 && nextIndex < MAIN_TABS.length) {
+      triggerHaptic(8);
+      switchTab(MAIN_TABS[nextIndex]);
+    }
+  }
+
+  function mainTabSwipeGesture(node: HTMLElement) {
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let active = false;
+    let pointerActive = false;
+
+    const isIgnoredTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      !!target.closest('input, textarea, select, [role="listbox"], .custom-select, .song-actions, .library-subtabs, .home-albums-strip, .filter-pills, .artist-alphabet, .eq-fader-track');
+
+    const canSwipe = () =>
+      !settings &&
+      !nowPlayingOpen &&
+      selectionKind === null &&
+      !(tab === 'Library' && libraryCategory !== 'Hub' && !selectedAlbum && !selectedArtist && !selectedPlaylist);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || !canSwipe() || isIgnoredTarget(e.target)) {
+        active = false;
+        return;
+      }
+      startX = lastX = e.touches[0].clientX;
+      startY = lastY = e.touches[0].clientY;
+      active = true;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1) return;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!active) return;
+      active = false;
+      const touch = e.changedTouches[0];
+      const endX = touch ? touch.clientX : lastX;
+      const endY = touch ? touch.clientY : lastY;
+      handleMainTabSwipeDelta(endX - startX, endY - startY);
+    };
+
+    const onTouchCancel = () => { active = false; };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !e.isPrimary || !canSwipe() || isIgnoredTarget(e.target)) return;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      pointerActive = true;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pointerActive || e.pointerType === 'touch') return;
+      pointerActive = false;
+      handleMainTabSwipeDelta(e.clientX - startX, e.clientY - startY);
+    };
+
+    const onPointerCancel = () => { pointerActive = false; };
+
+    node.addEventListener('touchstart', onTouchStart, { passive: true });
+    node.addEventListener('touchmove', onTouchMove, { passive: true });
+    node.addEventListener('touchend', onTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('pointerup', onPointerUp);
+    node.addEventListener('pointercancel', onPointerCancel);
+
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', onTouchStart);
+        node.removeEventListener('touchmove', onTouchMove);
+        node.removeEventListener('touchend', onTouchEnd);
+        node.removeEventListener('touchcancel', onTouchCancel);
+        node.removeEventListener('pointerdown', onPointerDown);
+        node.removeEventListener('pointerup', onPointerUp);
+        node.removeEventListener('pointercancel', onPointerCancel);
+      },
+    };
   }
 
   function librarySwipeGesture(node: HTMLElement) {
@@ -846,63 +1006,264 @@
   let nowPlayingScreenEl = $state<HTMLDivElement>();
   let npSwipeOffsetY = $state(0);
   let npSwiping = $state(false);
-  let npSwipePointerId = -1;
-  let npSwipeStartX = 0;
-  let npSwipeStartY = 0;
-  let npSwipeStartTime = 0;
 
-  function onNpPointerDown(event: PointerEvent) {
-    if (event.button > 0) return;
-    if (event.target instanceof Element && event.target.closest('button, input, .progress-hit')) return;
-    npSwipePointerId = event.pointerId;
-    npSwipeStartX = event.clientX;
-    npSwipeStartY = event.clientY;
-    npSwipeStartTime = performance.now();
-    npSwiping = false;
-    npSwipeOffsetY = 0;
+  type CoverlessPalette = {
+    stops: [string, string, string];
+    particles: string[];
+  };
+
+  const COVERLESS_PALETTES: CoverlessPalette[] = [
+    {
+      stops: ['#3B82F6', '#38BDF8', '#818CF8'],
+      particles: ['rgba(59, 130, 246, 0.55)', 'rgba(56, 189, 248, 0.5)', 'rgba(129, 140, 248, 0.5)', 'rgba(224, 242, 254, 0.45)'],
+    },
+    {
+      stops: ['#A855F7', '#EC4899', '#F43F5E'],
+      particles: ['rgba(168, 85, 247, 0.55)', 'rgba(236, 72, 153, 0.5)', 'rgba(244, 63, 94, 0.48)', 'rgba(253, 230, 244, 0.45)'],
+    },
+    {
+      stops: ['#10B981', '#14B8A6', '#38BDF8'],
+      particles: ['rgba(16, 185, 129, 0.55)', 'rgba(20, 184, 166, 0.5)', 'rgba(56, 189, 248, 0.48)', 'rgba(209, 250, 229, 0.45)'],
+    },
+    {
+      stops: ['#F59E0B', '#F97316', '#EF4444'],
+      particles: ['rgba(245, 158, 11, 0.55)', 'rgba(249, 115, 22, 0.5)', 'rgba(239, 68, 68, 0.48)', 'rgba(254, 243, 199, 0.45)'],
+    },
+    {
+      stops: ['#6366F1', '#A855F7', '#38BDF8'],
+      particles: ['rgba(99, 102, 241, 0.55)', 'rgba(168, 85, 247, 0.5)', 'rgba(56, 189, 248, 0.48)', 'rgba(224, 231, 255, 0.45)'],
+    },
+    {
+      stops: ['#F43F5E', '#FB923C', '#FACC15'],
+      particles: ['rgba(244, 63, 94, 0.55)', 'rgba(251, 146, 60, 0.5)', 'rgba(250, 204, 21, 0.48)', 'rgba(255, 237, 213, 0.45)'],
+    },
+  ];
+
+  function getCoverlessPalette(seed: string): CoverlessPalette {
+    let hash = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return COVERLESS_PALETTES[(hash >>> 0) % COVERLESS_PALETTES.length];
   }
 
-  function onNpPointerMove(event: PointerEvent) {
-    if (event.pointerId !== npSwipePointerId) return;
-    const dx = event.clientX - npSwipeStartX;
-    const dy = event.clientY - npSwipeStartY;
-    if (!npSwiping) {
-      if ((nowPlayingScreenEl?.scrollTop ?? 0) > 2) {
-        npSwipePointerId = -1;
-        return;
-      }
-      if (dy > 12 && dy > Math.abs(dx) * 1.25) {
-        npSwiping = true;
-        try { nowPlayingScreenEl?.setPointerCapture(event.pointerId); } catch {}
-      } else if (Math.abs(dx) > 16 || dy < -12) {
-        npSwipePointerId = -1;
-        return;
-      } else {
-        return;
-      }
-    }
-    npSwipeOffsetY = Math.max(0, dy * 0.65);
-  }
+  let coverParticleColors = $state<string[]>(COVERLESS_PALETTES[0].particles);
+  let coverAccentStops = $state<[string, string, string]>(COVERLESS_PALETTES[0].stops);
 
-  function finishNpSwipe(event: PointerEvent, commit: boolean) {
-    if (event.pointerId !== npSwipePointerId) return;
-    if (nowPlayingScreenEl?.hasPointerCapture(event.pointerId)) {
-      try { nowPlayingScreenEl.releasePointerCapture(event.pointerId); } catch {}
-    }
-    const wasSwiping = npSwiping;
-    const dy = event.clientY - npSwipeStartY;
-    const elapsed = Math.max(1, performance.now() - npSwipeStartTime);
-    const velocity = dy / elapsed;
+  const NP_PARTICLES = Array.from({ length: 18 }, (_, i) => ({
+    x: ((i * 37 + 11) % 92) + 4,
+    y: ((i * 53 + 7) % 68) + 6,
+    size: 4 + (i % 5) * 3,
+    dx: ((i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6)),
+    dy: -(12 + (i % 5) * 6),
+    dur: 5.5 + (i % 5) * 1.4,
+    delay: -((i * 1.1) % 6),
+  }));
 
-    npSwiping = false;
-    npSwipePointerId = -1;
-
-    if (wasSwiping && commit && (dy > 72 || (dy > 28 && velocity > 0.45))) {
-      npSwipeOffsetY = 0;
-      nowPlayingOpen = false;
+  $effect(() => {
+    const src = playerArtwork;
+    const seed = String(playback?.trackId ?? playback?.artworkKey ?? displayTrackTitle ?? 'mote');
+    const fallback = getCoverlessPalette(seed);
+    if (!src || typeof document === 'undefined') {
+      coverParticleColors = fallback.particles;
+      coverAccentStops = fallback.stops;
       return;
     }
-    npSwipeOffsetY = 0;
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 16;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 16, 16);
+        const data = ctx.getImageData(0, 0, 16, 16).data;
+        const particleSamples: string[] = [];
+        const vibrantStops: { color: string; score: number }[] = [];
+        const coords = [
+          [3, 3], [12, 3], [8, 8], [3, 12], [12, 12], [6, 4], [10, 11],
+        ];
+        for (const [cx, cy] of coords) {
+          const idx = (cy * 16 + cx) * 4;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
+          if (r + g + b > 45) {
+            const boostR = Math.min(255, Math.round(r * 1.2 + 30));
+            const boostG = Math.min(255, Math.round(g * 1.2 + 30));
+            const boostB = Math.min(255, Math.round(b * 1.2 + 30));
+            particleSamples.push(`rgba(${boostR}, ${boostG}, ${boostB}, 0.58)`);
+            const spread = Math.max(r, g, b) - Math.min(r, g, b);
+            const lum = (r + g + b) / 3;
+            if (lum > 24 && lum < 245) {
+              const score = spread * 1.5 + lum * 0.25;
+              vibrantStops.push({ color: `rgb(${boostR}, ${boostG}, ${boostB})`, score });
+            }
+          }
+        }
+        coverParticleColors = particleSamples.length >= 2 ? particleSamples : fallback.particles;
+        if (vibrantStops.length >= 3) {
+          vibrantStops.sort((a, b) => b.score - a.score);
+          const unique: string[] = [];
+          for (const item of vibrantStops) {
+            if (!unique.includes(item.color)) unique.push(item.color);
+            if (unique.length === 3) break;
+          }
+          if (unique.length === 3) {
+            coverAccentStops = [unique[0], unique[1], unique[2]];
+          } else if (unique.length === 2) {
+            coverAccentStops = [unique[0], unique[1], unique[0]];
+          } else {
+            coverAccentStops = fallback.stops;
+          }
+        } else if (vibrantStops.length === 2) {
+          coverAccentStops = [vibrantStops[0].color, vibrantStops[1].color, vibrantStops[0].color];
+        } else if (vibrantStops.length === 1) {
+          coverAccentStops = [vibrantStops[0].color, fallback.stops[1], vibrantStops[0].color];
+        } else {
+          coverAccentStops = fallback.stops;
+        }
+      } catch {
+        coverParticleColors = fallback.particles;
+        coverAccentStops = fallback.stops;
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) {
+        coverParticleColors = fallback.particles;
+        coverAccentStops = fallback.stops;
+      }
+    };
+    img.src = src;
+    return () => { cancelled = true; };
+  });
+
+  function nowPlayingDismissGesture(node: HTMLElement) {
+    let active = false;
+    let pointerActive = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+
+    const isIgnored = (target: EventTarget | null) =>
+      target instanceof Element && !!target.closest('button, input, .progress-hit');
+
+    const start = (x: number, y: number) => {
+      startX = x;
+      startY = y;
+      startTime = performance.now();
+      npSwiping = false;
+      npSwipeOffsetY = 0;
+    };
+
+    const move = (x: number, y: number, prevent?: () => void): 'cancel' | 'active' | 'pending' => {
+      const dx = x - startX;
+      const dy = y - startY;
+      if (!npSwiping) {
+        if (node.scrollTop > 2) return 'cancel';
+        if (dy > 10 && dy > Math.abs(dx) * 1.2) {
+          npSwiping = true;
+        } else if (Math.abs(dx) > 16 || dy < -12) {
+          return 'cancel';
+        } else {
+          return 'pending';
+        }
+      }
+      prevent?.();
+      npSwipeOffsetY = Math.max(0, dy * 0.72);
+      return 'active';
+    };
+
+    const finish = (y: number, commit: boolean) => {
+      const wasSwiping = npSwiping;
+      const dy = y - startY;
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const velocity = dy / elapsed;
+      npSwiping = false;
+      if (wasSwiping && commit && (dy > 64 || (dy > 24 && velocity > 0.35))) {
+        closeNowPlaying();
+        return;
+      }
+      npSwipeOffsetY = 0;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || isIgnored(e.target)) { active = false; return; }
+      active = true;
+      start(e.touches[0].clientX, e.touches[0].clientY);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1) return;
+      const state = move(e.touches[0].clientX, e.touches[0].clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+      if (state === 'cancel') active = false;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!active) return;
+      active = false;
+      const touch = e.changedTouches[0];
+      finish(touch ? touch.clientY : startY, true);
+    };
+
+    const onTouchCancel = () => {
+      if (!active) return;
+      active = false;
+      finish(startY, false);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !e.isPrimary || e.button > 0 || isIgnored(e.target)) return;
+      pointerActive = true;
+      start(e.clientX, e.clientY);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerActive || e.pointerType === 'touch') return;
+      const state = move(e.clientX, e.clientY);
+      if (state === 'cancel') pointerActive = false;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pointerActive || e.pointerType === 'touch') return;
+      pointerActive = false;
+      finish(e.clientY, true);
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      if (!pointerActive || e.pointerType === 'touch') return;
+      pointerActive = false;
+      finish(startY, false);
+    };
+
+    node.addEventListener('touchstart', onTouchStart, { passive: true });
+    node.addEventListener('touchmove', onTouchMove, { passive: false });
+    node.addEventListener('touchend', onTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('pointermove', onPointerMove);
+    node.addEventListener('pointerup', onPointerUp);
+    node.addEventListener('pointercancel', onPointerCancel);
+
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', onTouchStart);
+        node.removeEventListener('touchmove', onTouchMove);
+        node.removeEventListener('touchend', onTouchEnd);
+        node.removeEventListener('touchcancel', onTouchCancel);
+        node.removeEventListener('pointerdown', onPointerDown);
+        node.removeEventListener('pointermove', onPointerMove);
+        node.removeEventListener('pointerup', onPointerUp);
+        node.removeEventListener('pointercancel', onPointerCancel);
+      },
+    };
   }
 
   // Sheets & Modals (accessible from subtle Menu & actions)
@@ -1700,6 +2061,15 @@
 
   async function skipTrack(next: boolean) {
     triggerHaptic(10);
+    if (!motionReduced) {
+      artSlideDir = next ? 'next' : 'prev';
+      trackTransitionCounter += 1;
+      if (artSlideTimer !== null) window.clearTimeout(artSlideTimer);
+      artSlideTimer = window.setTimeout(() => {
+        artSlideDir = null;
+        artSlideTimer = null;
+      }, 380);
+    }
     if (!nativeAudioAvailable) {
       if (!previewAudio || previewQueueIndex < 0 || !previewQueue.length) return;
       if (next && previewRepeatMode === 'one') {
@@ -2508,6 +2878,10 @@
       btn.click();
       closed = true;
     });
+    if (libraryOptionsOpen) {
+      libraryOptionsOpen = false;
+      closed = true;
+    }
     return closed;
   }
 
@@ -2786,7 +3160,7 @@
       }
       return true;
     }
-    if (nowPlayingOpen) { nowPlayingOpen = false; return true; }
+    if (nowPlayingOpen) { closeNowPlaying(); return true; }
     if (tab === 'Search' && query) {
       query = '';
       return true;
@@ -2830,9 +3204,15 @@
     };
     const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onMotionPrefChange = (e: MediaQueryListEvent) => { systemReducedMotion = e.matches; };
+    const onGlobalPointerDown = (e: PointerEvent) => {
+      if (libraryOptionsOpen && e.target instanceof Element && !e.target.closest('.library-options-anchor')) {
+        libraryOptionsOpen = false;
+      }
+    };
 
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('pointerdown', onGlobalPointerDown, true);
     motionPref.addEventListener('change', onMotionPrefChange);
     const unlistenBack = registerAndroidBack(handleBackAction);
 
@@ -2857,6 +3237,7 @@
         previewAudio = null;
         window.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('visibilitychange', onVisibilityChange);
+        document.removeEventListener('pointerdown', onGlobalPointerDown, true);
         motionPref.removeEventListener('change', onMotionPrefChange);
         unlistenBack?.();
       };
@@ -2885,6 +3266,7 @@
       window.clearInterval(pollHistory);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('pointerdown', onGlobalPointerDown, true);
       motionPref.removeEventListener('change', onMotionPrefChange);
       unlistenBack?.();
     };
@@ -2924,6 +3306,27 @@
   ];
 
   const hasMiniPlayer = $derived(!nowPlayingOpen && !settings && !!playback?.hasTrack);
+  const timeOfDayLabel = $derived.by(() => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
+  });
+
+  const derivedAlbumCount = $derived.by(() => {
+    if (libraryStatsData?.albumCount) return libraryStatsData.albumCount;
+    if (albums.length) return albums.length;
+    return new Set(songs.map(s => (s.album || '').trim().toLowerCase()).filter(Boolean)).size;
+  });
+
+  const derivedArtistCount = $derived.by(() => {
+    if (libraryStatsData?.artistCount) return libraryStatsData.artistCount;
+    if (artists.length) return artists.length;
+    return new Set(songs.map(s => (s.artist || '').trim().toLowerCase()).filter(Boolean)).size;
+  });
+
+  const derivedTotalDurationMs = $derived.by(() => {
+    if (libraryStatsData?.totalDurationMs) return libraryStatsData.totalDurationMs;
+    return songs.reduce((sum, s) => sum + (s.durationMs || 0), 0);
+  });
 </script>
 
 <input
@@ -2954,7 +3357,13 @@
   />
 {/if}
 
-<div class="app-shell">
+<div
+  class="app-shell"
+  style:--cover-accent-1={coverAccentStops[0]}
+  style:--cover-accent-2={coverAccentStops[1]}
+  style:--cover-accent-3={coverAccentStops[2]}
+  style:--cover-progress-grad={`linear-gradient(90deg, ${coverAccentStops[0]} 0%, ${coverAccentStops[1]} 50%, ${coverAccentStops[2]} 100%)`}
+>
   <main
     class="content"
     class:in-home={tab === 'Home' && !settings}
@@ -2962,6 +3371,7 @@
     class:in-settings={settings}
     class:tab-page-enter={tabPageEnter}
     bind:this={contentElement}
+    use:mainTabSwipeGesture
   >
     {#if settings}
       <!-- Full-screen Settings View (opened via ⋮ menu, never a navbar tab) -->
@@ -3005,6 +3415,18 @@
                 <strong>tactile feedback</strong>
               </div>
               <span class="switch" class:on={hapticsEnabled} role="switch" aria-checked={hapticsEnabled}>
+                <span class="switch-knob"></span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="toggle-row"
+              onclick={toggleThemeMode}
+            >
+              <div>
+                <strong>light mode</strong>
+              </div>
+              <span class="switch" class:on={themeMode === 'light'} role="switch" aria-checked={themeMode === 'light'}>
                 <span class="switch-knob"></span>
               </span>
             </button>
@@ -3078,17 +3500,17 @@
                 <svg class="eq-curve-svg" viewBox="0 0 320 88" preserveAspectRatio="none">
                   <defs>
                     <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#DCC4A5" stop-opacity="0.24" />
-                      <stop offset="100%" stop-color="#DCC4A5" stop-opacity="0.01" />
+                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+                      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.01" />
                     </linearGradient>
                   </defs>
-                  <line x1="12" y1="14" x2="308" y2="14" stroke="#221F1B" stroke-width="1" />
-                  <line x1="12" y1="44" x2="308" y2="44" stroke="#2E2A25" stroke-width="1" stroke-dasharray="3 4" />
-                  <line x1="12" y1="74" x2="308" y2="74" stroke="#221F1B" stroke-width="1" />
+                  <line x1="12" y1="14" x2="308" y2="14" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
+                  <line x1="12" y1="44" x2="308" y2="44" stroke="rgba(255, 255, 255, 0.2)" stroke-width="1" stroke-dasharray="3 4" />
+                  <line x1="12" y1="74" x2="308" y2="74" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
                   <path d={eqAreaPath(audioLabBands)} fill="url(#eqAreaGrad)" />
-                  <path d={eqCurvePath(audioLabBands)} fill="none" stroke="#DCC4A5" stroke-width="2" stroke-linecap="round" />
+                  <path d={eqCurvePath(audioLabBands)} fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
                   {#each eqPoints(audioLabBands) as pt, i (i)}
-                    <circle cx={pt.x} cy={pt.y} r="3.5" fill="#F0E4D5" stroke="#151412" stroke-width="1.5" />
+                    <circle cx={pt.x} cy={pt.y} r="3.5" fill="#FFFFFF" stroke="#241826" stroke-width="1.5" />
                   {/each}
                 </svg>
                 <span class="eq-scale-label top">+12</span>
@@ -3104,7 +3526,11 @@
                   {@const fillHeight = Math.abs(pct - 50)}
                   <div class="eq-fader-col">
                     <span class="eq-db-readout" class:nonzero={gain !== 0}>
-                      {gain > 0 ? `+${gain}` : gain}
+                      <DotMatrixText
+                        value={gain > 0 ? `+${gain}` : String(gain)}
+                        height={13}
+                        color={gain !== 0 ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)'}
+                      />
                     </span>
                     <div
                       class="eq-fader-track"
@@ -3159,13 +3585,31 @@
         </section>
 
       {:else if settingsPage === 'library'}
+        {@const totalTracks = libraryStatsData?.trackCount ?? songs.length}
+        {@const missingMax = healthReport ? Math.max(healthReport.missingArtist, healthReport.missingAlbum, healthReport.missingYear) : 0}
+        {@const completeness = healthReport && healthReport.totalTracks > 0
+          ? Math.max(0.1, Math.min(1, (healthReport.totalTracks - missingMax) / healthReport.totalTracks))
+          : (totalTracks > 0 ? 1 : 0.15)}
+        {@const arcX = (18 + completeness * 204).toFixed(1)}
+        {@const arcY = (54 - Math.sin(completeness * Math.PI) * 34).toFixed(1)}
         <section class="settings-section">
           <h2>overview</h2>
-          <div class="stats-grid">
-            <div class="stat-card"><strong>{libraryStatsData?.trackCount ?? songs.length}</strong><span>songs</span></div>
-            <div class="stat-card"><strong>{libraryStatsData?.albumCount ?? albums.length}</strong><span>albums</span></div>
-            <div class="stat-card"><strong>{libraryStatsData?.artistCount ?? artists.length}</strong><span>artists</span></div>
-            <div class="stat-card"><strong>{libraryStatsData ? formatLibraryDuration(libraryStatsData.totalDurationMs) : '0m'}</strong><span>duration</span></div>
+          <div class="library-balance-card">
+            <span class="balance-pill">{totalTracks > 0 ? 'collection indexed' : 'no tracks yet'}</span>
+            <strong class="balance-total">{totalTracks}</strong>
+            <span class="balance-sub">{Math.round(completeness * 100)}% metadata completeness</span>
+            <svg class="balance-arc-svg" viewBox="0 0 240 66" fill="none" aria-hidden="true">
+              <path d="M 18 54 Q 120 -14 222 54" stroke="#292521" stroke-width="1.5" stroke-linecap="round" />
+              <path d={`M 18 54 Q ${(18 + completeness * 102).toFixed(1)} ${(54 - completeness * 34).toFixed(1)} ${arcX} ${arcY}`} stroke="#DCC4A5" stroke-width="2" stroke-linecap="round" />
+              <circle cx="18" cy="54" r="3" fill="#68615A" />
+              <circle cx="222" cy="54" r="3" fill="#68615A" />
+              <circle cx={arcX} cy={arcY} r="4.5" fill="#F0E4D5" stroke="#080807" stroke-width="1.5" />
+            </svg>
+            <div class="metric-strip-3col">
+              <div><strong>{libraryStatsData?.albumCount ?? albums.length}</strong><span>albums</span></div>
+              <div><strong>{libraryStatsData?.artistCount ?? artists.length}</strong><span>artists</span></div>
+              <div><strong>{libraryStatsData ? formatLibraryDuration(libraryStatsData.totalDurationMs) : '0m'}</strong><span>duration</span></div>
+            </div>
           </div>
           {#if healthReport && healthReport.totalTracks > 0}
             <p class="inline-message">
@@ -3238,11 +3682,34 @@
       {/if}
 
     {:else if tab === 'Home'}
+      {@const heroTrackCount = libraryStatsData?.trackCount ?? songs.length}
+      {@const heroFavoritesCount = songs.filter(s => s.favorite).length}
+      {@const heroProgress = playback?.hasTrack && playback.durationMs > 0
+        ? Math.min(0.96, Math.max(0.04, playback.positionMs / playback.durationMs))
+        : 0.42}
+      {@const arcStartX = 24}
+      {@const arcEndX = 256}
+      {@const arcBaseY = 64}
+      {@const arcPeakLift = 52}
+      {@const dotX = (arcStartX + heroProgress * (arcEndX - arcStartX)).toFixed(1)}
+      {@const dotY = (arcBaseY - Math.sin(heroProgress * Math.PI) * arcPeakLift).toFixed(1)}
       <!-- TAB 01: HOME (CALM MUSIC DASHBOARD — NEVER THE FULL NOW PLAYING SCREEN) -->
       <div class="home-screen">
         <header class="home-header">
           <MoteLogo size={32} showWordmark wordmarkSize={18} />
           <div class="header-actions">
+            <button
+              type="button"
+              class="icon-button-ghost"
+              aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              onclick={toggleThemeMode}
+            >
+              {#if themeMode === 'light'}
+                <Moon size={20} weight="regular" />
+              {:else}
+                <Sun size={20} weight="regular" />
+              {/if}
+            </button>
             <button
               type="button"
               class="icon-button-ghost"
@@ -3254,27 +3721,112 @@
           </div>
         </header>
 
+        <!-- Atmospheric Hero Block (Middle Reference Screen) -->
+        <section class="home-atmos-hero" aria-label="Listening overview">
+          <div class="atmos-dot-readout">
+            <DotMatrixText
+              value={playback?.hasTrack ? formatTime(playback.positionMs) : heroTrackCount}
+              height={34}
+              color={themeMode === 'light' ? '#0F141F' : '#FFFFFF'}
+              unit={playback?.hasTrack ? '' : '°'}
+            />
+          </div>
+          <p class="atmos-subtitle">
+            {playback?.playing ? 'Now playing · Well balanced' : 'Sound, without noise'}
+          </p>
+
+          <svg class="atmos-arc-svg" viewBox="0 0 280 80" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="moteGoldArcFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#E8B949" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#E8B949" stop-opacity="0" />
+              </linearGradient>
+              <filter id="moteGoldGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <path d="M 6 64 Q 140 -40 274 64" stroke={themeMode === 'light' ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)'} stroke-width="1" />
+            <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteGoldArcFill)" />
+            <path d="M 24 64 Q 140 -26 256 64" stroke={themeMode === 'light' ? 'rgba(217, 155, 38, 0.45)' : 'rgba(232, 185, 73, 0.35)'} stroke-width="1.3" stroke-linecap="round" />
+            <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY}`} stroke="#F4C95D" stroke-width="2" stroke-linecap="round" />
+            <line x1={dotX} y1={dotY} x2={dotX} y2={arcBaseY} stroke="rgba(244, 201, 93, 0.6)" stroke-width="1" stroke-dasharray="2.5 2.5" />
+            <circle cx={arcStartX} cy={arcBaseY} r="2.8" fill={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
+            <circle cx={arcEndX} cy={arcBaseY} r="2.8" fill={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
+            <circle cx={dotX} cy={arcBaseY} r="2.6" fill="#F4C95D" />
+            <circle cx={dotX} cy={dotY} r="4.2" fill="#F4C95D" filter="url(#moteGoldGlow)" />
+          </svg>
+
+          <div class="atmos-metrics-3col">
+            <div class="atmos-metric-item">
+              <strong>{heroTrackCount}</strong>
+              <span><MusicNote size={12} weight="regular" /> Songs</span>
+            </div>
+            <div class="atmos-metric-item">
+              <strong>{heroFavoritesCount}</strong>
+              <span><Heart size={12} weight="regular" /> Favorites</span>
+            </div>
+            <div class="atmos-metric-item">
+              <strong>{derivedTotalDurationMs ? formatLibraryDuration(derivedTotalDurationMs) : '0m'}</strong>
+              <span><Timer size={12} weight="regular" /> Duration</span>
+            </div>
+          </div>
+        </section>
+
+        {#if playback?.hasTrack || continueListeningTrack || heroTrackCount > 0}
+          <button
+            type="button"
+            class="cobalt-feature-card"
+            onclick={() => {
+              if (playback?.hasTrack) void expandMiniPlayer();
+              else if (continueListeningTrack) void playSong(continueListeningTrack.id, recentlyPlayed.length ? recentlyPlayed : songs);
+              else void shuffleAllSongs();
+            }}
+          >
+            <div class="cobalt-card-top">
+              <span>{playback?.hasTrack ? 'Now playing' : 'Continue listening'}</span>
+              <CaretRight size={16} weight="regular" />
+            </div>
+            <div class="cobalt-card-mid">
+              <DotMatrixText
+                value={playback?.hasTrack && playback.durationMs > 0 ? formatTime(playback.durationMs) : heroTrackCount}
+                height={26}
+                color="#FFFFFF"
+                unit={playback?.hasTrack ? 'min' : 'tracks'}
+              />
+              <MoteWave playing={playback?.playing ?? false} {motionReduced} className="cobalt-wave" />
+            </div>
+            <div class="cobalt-card-foot">
+              <span dir="auto">{playback?.hasTrack ? displayTrackTitle : (continueListeningTrack ? (sanitizeTagText(continueListeningTrack.title) || continueListeningTrack.title) : 'Shuffle library')}</span>
+              <span dir="auto">{playback?.hasTrack ? displayTrackArtist : (continueListeningTrack ? (sanitizeTagText(continueListeningTrack.artist) || continueListeningTrack.artist || 'unknown artist') : 'Tap to start')}</span>
+            </div>
+          </button>
+        {/if}
+
         {#if hasMiniPlayer || continueListeningTrack || playback?.hasTrack}
           {#if hasMiniPlayer}
-            <!-- C. Quick Bento Row (replaces duplicate Continue Listening when Mini Player is active) -->
-            <section aria-label="Quick actions">
-              <div class="library-hub-grid home-bento-grid">
+            <!-- C. Entry Points Frosted Glass Panel (Bottom of Right Reference Screen) -->
+            <section class="entry-points-panel" aria-label="Quick actions">
+              <div class="entry-points-head">
+                <span><MusicNote size={14} weight="regular" /> Quick Actions</span>
+                <small>{heroTrackCount} tracks ready</small>
+              </div>
+              <div class="entry-points-grid">
                 <button
                   type="button"
-                  class="library-tile"
+                  class="entry-point-tile"
                   onclick={() => void shuffleAllSongs()}
                 >
-                  <span class="library-tile-icon" aria-hidden="true">
-                    <Shuffle size={22} weight="regular" />
-                  </span>
-                  <span class="library-tile-foot">
-                    <span>shuffle library</span>
-                    <CaretRight size={14} weight="regular" />
-                  </span>
+                  <Shuffle size={17} weight="regular" />
+                  <strong>Shuffle</strong>
+                  <small>All tracks</small>
                 </button>
                 <button
                   type="button"
-                  class="library-tile"
+                  class="entry-point-tile"
                   onclick={() => {
                     pushNavSnapshot();
                     songsFilterFavorites = true;
@@ -3282,13 +3834,18 @@
                     void openLibraryCategory('Songs', false);
                   }}
                 >
-                  <span class="library-tile-icon" aria-hidden="true">
-                    <Heart size={22} weight="regular" />
-                  </span>
-                  <span class="library-tile-foot">
-                    <span>favorites</span>
-                    <CaretRight size={14} weight="regular" />
-                  </span>
+                  <Heart size={17} weight="regular" />
+                  <strong>Favorites</strong>
+                  <small>{heroFavoritesCount} liked</small>
+                </button>
+                <button
+                  type="button"
+                  class="entry-point-tile"
+                  onclick={openQueue}
+                >
+                  <Queue size={17} weight="regular" />
+                  <strong>Queue</strong>
+                  <small>{playback?.queueCount ?? 0} queued</small>
                 </button>
               </div>
             </section>
@@ -3319,11 +3876,7 @@
                   ? `resume · ${formatTime(playback.positionMs)} / ${formatTime(playback.durationMs)}`
                   : (sanitizeTagText(continueListeningTrack.album) || continueListeningTrack.album || 'ready to play')}
               <div class="continue-card" class:is-playing={isFeaturedCurrent && (playback?.playing ?? false)}>
-                <svg class="continue-orbital-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-                  <circle cx="88" cy="60" r="46" stroke="currentColor" stroke-width="1" stroke-dasharray="190 90" stroke-linecap="round" />
-                  <circle cx="88" cy="60" r="28" stroke="currentColor" stroke-width="1" opacity="0.55" />
-                  <circle cx="42" cy="60" r="2.5" fill="currentColor" />
-                </svg>
+                <MoteWave playing={isFeaturedCurrent && (playback?.playing ?? false)} {motionReduced} className="continue-wave-mark" />
                 <button
                   type="button"
                   class="continue-main"
@@ -3382,11 +3935,7 @@
                 ? Math.min(100, Math.max(0, (playback.positionMs / playback.durationMs) * 100))
                 : 0}
               <div class="continue-card" class:is-playing={playback.playing}>
-                <svg class="continue-orbital-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-                  <circle cx="88" cy="60" r="46" stroke="currentColor" stroke-width="1" stroke-dasharray="190 90" stroke-linecap="round" />
-                  <circle cx="88" cy="60" r="28" stroke="currentColor" stroke-width="1" opacity="0.55" />
-                  <circle cx="42" cy="60" r="2.5" fill="currentColor" />
-                </svg>
+                <MoteWave playing={playback.playing} {motionReduced} className="continue-wave-mark" />
                 <button
                   type="button"
                   class="continue-main"
@@ -3553,6 +4102,18 @@
               <h1>library</h1>
             </div>
             <div class="header-actions">
+              <button
+                type="button"
+                class="icon-button-ghost"
+                aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                onclick={toggleThemeMode}
+              >
+                {#if themeMode === 'light'}
+                  <Moon size={20} weight="regular" />
+                {:else}
+                  <Sun size={20} weight="regular" />
+                {/if}
+              </button>
               <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
                 <DotsThreeVertical size={22} weight="bold" />
               </button>
@@ -3560,33 +4121,45 @@
           </header>
 
           <div class="library-hub-grid" role="list">
-            <button type="button" class="library-tile" onclick={() => openLibraryCategory('Songs')}>
-              <span class="library-tile-icon"><MusicNote size={22} weight="regular" /></span>
-              <span class="library-tile-foot">
-                <span>songs</span>
-                <CaretRight size={14} weight="regular" />
+            <button type="button" class="library-tile tile-sage" onclick={() => openLibraryCategory('Songs')}>
+              <span class="library-tile-head">
+                <MusicNote size={16} weight="regular" />
+                <span>Songs</span>
               </span>
+              <div class="library-tile-dotcount">
+                <DotMatrixText value={libraryStatsData?.trackCount ?? songs.length} height={24} color="#FFFFFF" unit="°" />
+              </div>
+              <span class="library-tile-sub">All tracks indexed</span>
             </button>
-            <button type="button" class="library-tile" onclick={() => openLibraryCategory('Albums')}>
-              <span class="library-tile-icon"><VinylRecord size={22} weight="regular" /></span>
-              <span class="library-tile-foot">
-                <span>albums</span>
-                <CaretRight size={14} weight="regular" />
+            <button type="button" class="library-tile tile-cobalt" onclick={() => openLibraryCategory('Albums')}>
+              <span class="library-tile-head">
+                <VinylRecord size={16} weight="regular" />
+                <span>Albums</span>
               </span>
+              <div class="library-tile-dotcount">
+                <DotMatrixText value={derivedAlbumCount} height={24} color="#FFFFFF" unit="°" />
+              </div>
+              <span class="library-tile-sub">Full releases</span>
             </button>
-            <button type="button" class="library-tile" onclick={() => openLibraryCategory('Artists')}>
-              <span class="library-tile-icon"><User size={22} weight="regular" /></span>
-              <span class="library-tile-foot">
-                <span>artists</span>
-                <CaretRight size={14} weight="regular" />
+            <button type="button" class="library-tile tile-amber" onclick={() => openLibraryCategory('Artists')}>
+              <span class="library-tile-head">
+                <User size={16} weight="regular" />
+                <span>Artists</span>
               </span>
+              <div class="library-tile-dotcount">
+                <DotMatrixText value={derivedArtistCount} height={24} color="#FFFFFF" unit="°" />
+              </div>
+              <span class="library-tile-sub">Performers</span>
             </button>
-            <button type="button" class="library-tile" onclick={() => openLibraryCategory('Playlists')}>
-              <span class="library-tile-icon"><PlaylistIcon size={22} weight="regular" /></span>
-              <span class="library-tile-foot">
-                <span>playlists</span>
-                <CaretRight size={14} weight="regular" />
+            <button type="button" class="library-tile tile-plum" onclick={() => openLibraryCategory('Playlists')}>
+              <span class="library-tile-head">
+                <PlaylistIcon size={16} weight="regular" />
+                <span>Playlists</span>
               </span>
+              <div class="library-tile-dotcount">
+                <DotMatrixText value={playlists.length} height={24} color="#FFFFFF" unit="°" />
+              </div>
+              <span class="library-tile-sub">Custom mixes</span>
             </button>
           </div>
 
@@ -3686,9 +4259,168 @@
                 {selectedAlbum ? selectedAlbum.title : selectedArtist ? selectedArtist.name : selectedPlaylist ? selectedPlaylist.name : 'library'}
               </h1>
             </div>
-            <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
-              <DotsThreeVertical size={22} weight="bold" />
-            </button>
+            <div class="header-actions">
+              {#if !selectedAlbum && !selectedArtist && !selectedPlaylist}
+                {@const activeSortBadge = libraryCategory === 'Songs'
+                  ? (songsFilterFavorites ? 'favorites' : (songSortChoice === 'recent' ? 'recent' : songSortChoice === 'played' ? 'played' : songSortChoice))
+                  : libraryCategory === 'Albums'
+                    ? (albumSort === 'tracks' ? 'songs' : albumSort)
+                    : libraryCategory === 'Artists'
+                      ? (artistSort === 'name' ? 'a–z' : artistSort === 'tracks' ? 'songs' : 'albums')
+                      : (playlistSort === 'name' ? 'a–z' : playlistSort === 'tracks' ? 'songs' : 'newest')}
+                <div class="library-options-anchor">
+                  <button
+                    type="button"
+                    class="library-options-trigger"
+                    class:open={libraryOptionsOpen}
+                    class:filtered={libraryCategory === 'Songs' && songsFilterFavorites}
+                    aria-label="Filter and sort"
+                    aria-expanded={libraryOptionsOpen}
+                    onclick={() => libraryOptionsOpen = !libraryOptionsOpen}
+                  >
+                    <SlidersHorizontal size={14} weight="regular" />
+                    <span>{activeSortBadge}</span>
+                    {#if libraryCategory === 'Songs' && songsFilterFavorites}
+                      <span class="library-filter-dot" aria-hidden="true"></span>
+                    {/if}
+                  </button>
+
+                  {#if libraryOptionsOpen}
+                    <div class="library-options-popover" role="dialog" aria-label="Filter and sort options">
+                      <div class="library-options-head">
+                        <span>
+                          {#if libraryCategory === 'Songs'}
+                            {displayedSongs.length} {displayedSongs.length === 1 ? 'song' : 'songs'}
+                          {:else if libraryCategory === 'Albums'}
+                            {displayedAlbums.length} {displayedAlbums.length === 1 ? 'album' : 'albums'}
+                          {:else if libraryCategory === 'Artists'}
+                            {displayedArtists.length} {displayedArtists.length === 1 ? 'artist' : 'artists'}
+                          {:else}
+                            {displayedPlaylists.length} {displayedPlaylists.length === 1 ? 'playlist' : 'playlists'}
+                          {/if}
+                        </span>
+                        <small>{libraryCategory.toLowerCase()}</small>
+                      </div>
+
+                      {#if libraryCategory === 'Songs'}
+                        <div class="library-options-segment" role="group" aria-label="Filter songs">
+                          <span
+                            class="library-options-segment-pill"
+                            style:transform={songsFilterFavorites ? 'translateX(100%)' : 'translateX(0)'}
+                            aria-hidden="true"
+                          ></span>
+                          <button
+                            type="button"
+                            class:active={!songsFilterFavorites}
+                            onclick={() => { songsFilterFavorites = false; void loadSongs(); }}
+                          >
+                            all
+                          </button>
+                          <button
+                            type="button"
+                            class:active={songsFilterFavorites}
+                            onclick={() => { songsFilterFavorites = true; void loadSongs(); }}
+                          >
+                            <Heart size={12} weight={songsFilterFavorites ? 'fill' : 'regular'} />
+                            <span>favorites</span>
+                          </button>
+                        </div>
+                      {/if}
+
+                      <p class="library-options-label">sort by</p>
+                      <div class="library-options-list">
+                        {#if libraryCategory === 'Songs'}
+                          {#each sortSelectOptions as opt (opt.value)}
+                            <button
+                              type="button"
+                              class="library-option-item"
+                              class:selected={songSortChoice === opt.value}
+                              onclick={() => {
+                                songSortChoice = opt.value as SongSortChoice;
+                                if (opt.value === 'played') {
+                                  void loadRecentlyPlayed();
+                                } else {
+                                  sort = opt.value as TrackSort;
+                                  saveSortPreference(sort);
+                                  void loadSongs();
+                                }
+                                libraryOptionsOpen = false;
+                              }}
+                            >
+                              <span>{opt.label}</span>
+                              {#if songSortChoice === opt.value}<Check size={14} weight="bold" />{/if}
+                            </button>
+                          {/each}
+                        {:else if libraryCategory === 'Albums'}
+                          {#each albumSortOptions as opt (opt.value)}
+                            <button
+                              type="button"
+                              class="library-option-item"
+                              class:selected={albumSort === opt.value}
+                              onclick={() => {
+                                albumSort = opt.value as AlbumSort;
+                                try { localStorage.setItem('mote-albums-sort', albumSort); } catch {}
+                                libraryOptionsOpen = false;
+                              }}
+                            >
+                              <span>{opt.label}</span>
+                              {#if albumSort === opt.value}<Check size={14} weight="bold" />{/if}
+                            </button>
+                          {/each}
+                        {:else if libraryCategory === 'Artists'}
+                          {#each artistSortOptions as opt (opt.value)}
+                            <button
+                              type="button"
+                              class="library-option-item"
+                              class:selected={artistSort === opt.value}
+                              onclick={() => {
+                                artistSort = opt.value as ArtistSort;
+                                try { localStorage.setItem('mote-artists-sort', artistSort); } catch {}
+                                libraryOptionsOpen = false;
+                              }}
+                            >
+                              <span>{opt.label}</span>
+                              {#if artistSort === opt.value}<Check size={14} weight="bold" />{/if}
+                            </button>
+                          {/each}
+                        {:else}
+                          {#each playlistSortOptions as opt (opt.value)}
+                            <button
+                              type="button"
+                              class="library-option-item"
+                              class:selected={playlistSort === opt.value}
+                              onclick={() => {
+                                playlistSort = opt.value as PlaylistSort;
+                                try { localStorage.setItem('mote-playlists-sort', playlistSort); } catch {}
+                                libraryOptionsOpen = false;
+                              }}
+                            >
+                              <span>{opt.label}</span>
+                              {#if playlistSort === opt.value}<Check size={14} weight="bold" />{/if}
+                            </button>
+                          {/each}
+                        {/if}
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+              <button
+                type="button"
+                class="icon-button-ghost"
+                aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                onclick={toggleThemeMode}
+              >
+                {#if themeMode === 'light'}
+                  <Moon size={20} weight="regular" />
+                {:else}
+                  <Sun size={20} weight="regular" />
+                {/if}
+              </button>
+              <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
+                <DotsThreeVertical size={22} weight="bold" />
+              </button>
+            </div>
           </header>
 
           {#if !selectedAlbum && !selectedArtist && !selectedPlaylist}
@@ -3717,45 +4449,6 @@
           {#key libraryCategory}
             <div class="library-section-fade">
               {#if libraryCategory === 'Songs'}
-                <div class="library-toolbar">
-                  <div class="filter-pills">
-                    <button
-                      type="button"
-                      class="filter-pill"
-                      class:active={!songsFilterFavorites}
-                      onclick={() => { songsFilterFavorites = false; void loadSongs(); }}
-                    >
-                      all
-                    </button>
-                    <button
-                      type="button"
-                      class="filter-pill"
-                      class:active={songsFilterFavorites}
-                      onclick={() => { songsFilterFavorites = true; void loadSongs(); }}
-                    >
-                      favorites
-                    </button>
-                  </div>
-                  <div class="library-toolbar-actions">
-                    <CustomSelect
-                      options={sortSelectOptions}
-                      value={songSortChoice}
-                      compact
-                      label="Sort songs"
-                      onChange={(v) => {
-                        songSortChoice = v as SongSortChoice;
-                        if (v === 'played') {
-                          void loadRecentlyPlayed();
-                        } else {
-                          sort = v as TrackSort;
-                          saveSortPreference(sort);
-                          void loadSongs();
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-
                 {#if displayedSongs.length}
                   <div class="song-list">
                     {#each displayedSongs as song (song.id)}
@@ -3866,16 +4559,6 @@
                     </button>
                   {/if}
                 {:else}
-                  <div class="library-toolbar">
-                    <span class="menu-list-value">{displayedAlbums.length} {displayedAlbums.length === 1 ? 'album' : 'albums'}</span>
-                    <CustomSelect
-                      options={albumSortOptions}
-                      value={albumSort}
-                      compact
-                      label="Sort albums"
-                      onChange={(v) => { albumSort = v as AlbumSort; try { localStorage.setItem('mote-albums-sort', albumSort); } catch {} }}
-                    />
-                  </div>
                   {#if displayedAlbums.length}
                     <!-- Two-Column Square Album Artwork Grid -->
                     <div class="album-grid">
@@ -3963,16 +4646,6 @@
                     {/each}
                   </div>
                 {:else}
-                  <div class="library-toolbar">
-                    <span class="menu-list-value">{displayedArtists.length} {displayedArtists.length === 1 ? 'artist' : 'artists'}</span>
-                    <CustomSelect
-                      options={artistSortOptions}
-                      value={artistSort}
-                      compact
-                      label="Sort artists"
-                      onChange={(v) => { artistSort = v as ArtistSort; try { localStorage.setItem('mote-artists-sort', artistSort); } catch {} }}
-                    />
-                  </div>
                   {#if displayedArtists.length}
                     <ArtistDirectory
                       artists={displayedArtists}
@@ -4095,22 +4768,18 @@
                     {/each}
                   </div>
                 {:else}
-                  <form class="playlist-form" onsubmit={(e) => { e.preventDefault(); void savePlaylist(); }}>
-                    <input type="text" placeholder="new playlist name" bind:value={playlistName} />
-                    <button type="submit" class="primary-btn" disabled={playlistBusy || !playlistName.trim() || !nativeAudioAvailable}>
-                      <Plus size={16} weight="regular" /><span>new playlist</span>
+                  <form class="playlist-form glass-create-bar" onsubmit={(e) => { e.preventDefault(); void savePlaylist(); }}>
+                    <input type="text" placeholder="new playlist name..." bind:value={playlistName} />
+                    <button
+                      type="submit"
+                      class="glass-create-btn"
+                      aria-label="Create playlist"
+                      disabled={playlistBusy || !playlistName.trim() || !nativeAudioAvailable}
+                    >
+                      <Plus size={16} weight="bold" />
+                      <span>create</span>
                     </button>
                   </form>
-                  <div class="library-toolbar">
-                    <span class="menu-list-value">{displayedPlaylists.length} {displayedPlaylists.length === 1 ? 'playlist' : 'playlists'}</span>
-                    <CustomSelect
-                      options={playlistSortOptions}
-                      value={playlistSort}
-                      compact
-                      label="Sort playlists"
-                      onChange={(v) => { playlistSort = v as PlaylistSort; try { localStorage.setItem('mote-playlists-sort', playlistSort); } catch {} }}
-                    />
-                  </div>
                   {#if playlistMessage}<p class="inline-message">{playlistMessage}</p>{/if}
                   {#if displayedPlaylists.length}
                     <div class="collection-list">
@@ -4159,9 +4828,23 @@
           <div class="page-header-left">
             <h1>search</h1>
           </div>
-          <button type="button" class="icon-button-ghost" aria-label="Search options" onclick={() => menuSheetOpen = true}>
-            <DotsThreeVertical size={22} weight="bold" />
-          </button>
+          <div class="header-actions">
+            <button
+              type="button"
+              class="icon-button-ghost"
+              aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              onclick={toggleThemeMode}
+            >
+              {#if themeMode === 'light'}
+                <Moon size={20} weight="regular" />
+              {:else}
+                <Sun size={20} weight="regular" />
+              {/if}
+            </button>
+            <button type="button" class="icon-button-ghost" aria-label="Search options" onclick={() => menuSheetOpen = true}>
+              <DotsThreeVertical size={22} weight="bold" />
+            </button>
+          </div>
         </header>
 
         <label class="search-box">
@@ -4243,10 +4926,16 @@
               </div>
             </section>
           {:else}
-            <div class="center-empty">
-              <MoteLogo size={36} />
-              <h2>find your music</h2>
-              <p>search your songs, albums and artists</p>
+            <div class="search-hero-card">
+              <div class="search-hero-top">
+                <span>Indexed local library</span>
+                <MoteLogo size={22} />
+              </div>
+              <div class="search-hero-mid">
+                <DotMatrixText value={libraryStatsData?.trackCount ?? songs.length} height={28} color={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} unit="°" />
+                <MoteWave playing={playback?.playing ?? false} {motionReduced} className="cobalt-wave" />
+              </div>
+              <p class="search-hero-sub">Search songs, albums and artists across your offline collection.</p>
             </div>
           {/if}
         {:else}
@@ -4440,9 +5129,11 @@
 
 <!-- SEPARATE FULL-SCREEN DESTINATION: NOW PLAYING -->
 {#if nowPlayingOpen && playback?.hasTrack}
+  {@const trackKey = `${playback.trackId ?? ''}-${playback.artworkKey ?? ''}-${displayTrackTitle}-${trackTransitionCounter}`}
   <div
     class="now-playing-screen"
     class:swiping={npSwiping}
+    class:closing={nowPlayingClosing}
     bind:this={nowPlayingScreenEl}
     role="dialog"
     aria-modal="true"
@@ -4450,23 +5141,51 @@
     tabindex="-1"
     style:transform={npSwipeOffsetY > 0 ? `translateY(${npSwipeOffsetY}px)` : undefined}
     style:opacity={npSwipeOffsetY > 0 ? Math.max(0.65, 1 - npSwipeOffsetY / 380) : undefined}
-    onpointerdown={onNpPointerDown}
-    onpointermove={onNpPointerMove}
-    onpointerup={(e) => finishNpSwipe(e, true)}
-    onpointercancel={(e) => finishNpSwipe(e, false)}
+    style:--cover-accent-1={coverAccentStops[0]}
+    style:--cover-accent-2={coverAccentStops[1]}
+    style:--cover-accent-3={coverAccentStops[2]}
+    style:--cover-progress-grad={`linear-gradient(90deg, ${coverAccentStops[0]} 0%, ${coverAccentStops[1]} 50%, ${coverAccentStops[2]} 100%)`}
+    use:nowPlayingDismissGesture
   >
+    <div class="now-playing-backdrop" aria-hidden="true">
+      {#if playerArtwork}
+        {#key playback.artworkKey}
+          <img class="now-playing-backdrop-img" src={playerArtwork} alt="" />
+        {/key}
+      {:else}
+        <div class="now-playing-backdrop-fallback"></div>
+      {/if}
+      <div class="np-particles-layer" class:paused={!playback.playing || motionReduced}>
+        {#each NP_PARTICLES as p, i (i)}
+          <span
+            class="np-particle"
+            style:left={`${p.x}%`}
+            style:top={`${p.y}%`}
+            style:width={`${p.size}px`}
+            style:height={`${p.size}px`}
+            style:--p-color={coverParticleColors[i % coverParticleColors.length]}
+            style:--p-dx={`${p.dx}px`}
+            style:--p-dy={`${p.dy}px`}
+            style:animation-duration={`${p.dur}s`}
+            style:animation-delay={`${p.delay}s`}
+          ></span>
+        {/each}
+      </div>
+    </div>
     <header class="now-playing-topbar">
       <div class="now-playing-topbar-left">
         <button
           type="button"
           class="icon-button-ghost"
           aria-label="Back"
-          onclick={() => nowPlayingOpen = false}
+          onclick={() => closeNowPlaying()}
         >
           <CaretDown size={22} weight="regular" />
         </button>
       </div>
-      <h2 class="now-playing-topbar-title">now playing</h2>
+      <h2 class="now-playing-topbar-title">
+        <DotMatrixText value={formatTime(playback.positionMs)} height={18} color={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
+      </h2>
       <div class="now-playing-topbar-right">
         <button
           type="button"
@@ -4492,13 +5211,12 @@
       <div
         class="player-art-frame"
         class:idle={!playerArtwork}
-        class:paused={!playback.playing && !motionReduced}
         class:dragging={artDragging}
         role="region"
         aria-label="Current track artwork"
         bind:this={nowPlayingArtEl}
         style:transform={artDragX !== 0
-          ? `translateX(${artDragX}px) scale(${((!playback.playing && !motionReduced ? 0.94 : 1) * (1 - Math.abs(artDragX) / 900)).toFixed(4)})`
+          ? `translateX(${artDragX}px) scale(${(1 - Math.abs(artDragX) / 900).toFixed(4)})`
           : undefined}
         style:opacity={artDragX !== 0 ? Math.max(0.58, 1 - Math.abs(artDragX) / 220) : undefined}
         onpointerdown={onArtPointerDown}
@@ -4506,29 +5224,33 @@
         onpointerup={onArtPointerUp}
         onpointercancel={onArtPointerCancel}
       >
-        {#if playerArtwork}
-          {#if previousPlayerArtwork}
-            <img class="player-art-crossfade-prev" src={previousPlayerArtwork} alt="" />
-          {/if}
-          {#key playback.artworkKey}
-            <img
-              class="player-art-image art-image"
-              class:artwork-crossfade-in={!motionReduced && !artSlideDir}
-              class:artwork-slide-next={!motionReduced && artSlideDir === 'next'}
-              class:artwork-slide-prev={!motionReduced && artSlideDir === 'prev'}
-              src={playerArtwork}
-              alt={displayTrackTitle}
-            />
-          {/key}
-        {:else}
-          <BrandArtworkFallback
-            variant="hero"
-            seed={playback.trackId ?? playback.artworkKey ?? 'mote'}
-            playing={playback.playing}
-            active={nowPlayingOpen && !documentHidden}
-            motionReduced={motionReduced}
-          />
-        {/if}
+        {#key trackKey}
+          <div
+            class="player-art-stage"
+            class:track-glide-next={!motionReduced && artSlideDir === 'next'}
+            class:track-glide-prev={!motionReduced && artSlideDir === 'prev'}
+          >
+            {#if playerArtwork}
+              {#if previousPlayerArtwork}
+                <img class="player-art-crossfade-prev" src={previousPlayerArtwork} alt="" />
+              {/if}
+              <img
+                class="player-art-image art-image"
+                class:artwork-crossfade-in={!motionReduced && !artSlideDir}
+                src={playerArtwork}
+                alt={displayTrackTitle}
+              />
+            {:else}
+              <BrandArtworkFallback
+                variant="hero"
+                seed={playback.trackId ?? playback.artworkKey ?? 'mote'}
+                playing={playback.playing}
+                active={nowPlayingOpen && !documentHidden}
+                motionReduced={motionReduced}
+              />
+            {/if}
+          </div>
+        {/key}
         {#if coverLikeBurst}
           <span class="cover-like-burst" aria-hidden="true">
             <Heart size={36} weight={coverLikeBurst === 'like' ? 'fill' : 'regular'} />
@@ -4536,95 +5258,103 @@
         {/if}
       </div>
 
-      <div class="now-playing-meta-bar" bind:this={nowPlayingMetaEl}>
-        <span aria-hidden="true"></span>
-        <div class="player-meta">
-          <h1 dir="auto">{displayTrackTitle}</h1>
-          <p dir="auto">{displayTrackArtist}</p>
+      <div class="player-glass-deck">
+        <div class="now-playing-meta-bar" bind:this={nowPlayingMetaEl}>
+          <span aria-hidden="true"></span>
+          {#key trackKey}
+            <div
+              class="player-meta"
+              class:track-glide-next={!motionReduced && artSlideDir === 'next'}
+              class:track-glide-prev={!motionReduced && artSlideDir === 'prev'}
+            >
+              <h1 dir="auto">{displayTrackTitle}</h1>
+              <p dir="auto">{displayTrackArtist}</p>
+            </div>
+          {/key}
+          {#if currentPlayingLibraryTrack}
+            <button
+              type="button"
+              class="now-playing-fav-btn"
+              class:is-favorite={currentPlayingLibraryTrack.favorite}
+              disabled={favoritePending.includes(currentPlayingLibraryTrack.id)}
+              aria-label={currentPlayingLibraryTrack.favorite ? 'Remove from favorites' : 'Add to favorites'}
+              aria-pressed={currentPlayingLibraryTrack.favorite}
+              onclick={() => currentPlayingLibraryTrack && favoriteSong(currentPlayingLibraryTrack)}
+            >
+              <Heart size={22} weight={currentPlayingLibraryTrack.favorite ? 'fill' : 'regular'} />
+            </button>
+          {:else}
+            <span aria-hidden="true"></span>
+          {/if}
         </div>
-        {#if currentPlayingLibraryTrack}
+
+        <ProgressBar
+          positionMs={playback.positionMs}
+          durationMs={playback.durationMs}
+          playing={playback.playing}
+          active={nowPlayingOpen && !documentHidden}
+          disabled={!playback.hasTrack}
+          motionReduced={motionReduced}
+          onSeek={seekToMs}
+        />
+
+        <div class="player-controls">
           <button
             type="button"
-            class="now-playing-fav-btn"
-            class:is-favorite={currentPlayingLibraryTrack.favorite}
-            disabled={favoritePending.includes(currentPlayingLibraryTrack.id)}
-            aria-label={currentPlayingLibraryTrack.favorite ? 'Remove from favorites' : 'Add to favorites'}
-            aria-pressed={currentPlayingLibraryTrack.favorite}
-            onclick={() => currentPlayingLibraryTrack && favoriteSong(currentPlayingLibraryTrack)}
+            class="player-mode"
+            aria-label="Shuffle"
+            aria-pressed={playback.shuffleEnabled}
+            disabled={shuffleBusy}
+            onclick={toggleShuffle}
           >
-            <Heart size={22} weight={currentPlayingLibraryTrack.favorite ? 'fill' : 'regular'} />
+            <Shuffle size={20} weight={playback.shuffleEnabled ? 'bold' : 'regular'} />
           </button>
-        {:else}
-          <span aria-hidden="true"></span>
-        {/if}
-      </div>
 
-      <ProgressBar
-        positionMs={playback.positionMs}
-        durationMs={playback.durationMs}
-        playing={playback.playing}
-        active={nowPlayingOpen && !documentHidden}
-        disabled={!playback.hasTrack}
-        motionReduced={motionReduced}
-        onSeek={seekToMs}
-      />
+          <button
+            type="button"
+            class="player-skip"
+            aria-label="Previous track"
+            disabled={!playback.hasPrevious}
+            onclick={() => skipTrack(false)}
+          >
+            <SkipBack size={22} weight="fill" />
+          </button>
 
-      <div class="player-controls">
-        <button
-          type="button"
-          class="player-mode"
-          aria-label="Shuffle"
-          aria-pressed={playback.shuffleEnabled}
-          disabled={shuffleBusy}
-          onclick={toggleShuffle}
-        >
-          <Shuffle size={20} weight={playback.shuffleEnabled ? 'bold' : 'regular'} />
-        </button>
+          <button
+            type="button"
+            class="player-main-control"
+            bind:this={nowPlayingPlayEl}
+            aria-label={playback.playing ? 'Pause' : 'Play'}
+            onclick={toggle}
+          >
+            <PlayPauseIcon playing={playback.playing} size={24} {motionReduced} />
+          </button>
 
-        <button
-          type="button"
-          class="player-skip"
-          aria-label="Previous track"
-          disabled={!playback.hasPrevious}
-          onclick={() => skipTrack(false)}
-        >
-          <SkipBack size={22} weight="fill" />
-        </button>
+          <button
+            type="button"
+            class="player-skip"
+            aria-label="Next track"
+            disabled={!playback.hasNext}
+            onclick={() => skipTrack(true)}
+          >
+            <SkipForward size={22} weight="fill" />
+          </button>
 
-        <button
-          type="button"
-          class="player-main-control"
-          bind:this={nowPlayingPlayEl}
-          aria-label={playback.playing ? 'Pause' : 'Play'}
-          onclick={toggle}
-        >
-          <PlayPauseIcon playing={playback.playing} size={24} {motionReduced} />
-        </button>
-
-        <button
-          type="button"
-          class="player-skip"
-          aria-label="Next track"
-          disabled={!playback.hasNext}
-          onclick={() => skipTrack(true)}
-        >
-          <SkipForward size={22} weight="fill" />
-        </button>
-
-        <button
-          type="button"
-          class="player-mode"
-          aria-label="Repeat"
-          aria-pressed={playback.repeatMode !== 'off'}
-          disabled={repeatBusy}
-          onclick={toggleRepeat}
-        >
-          {#if playback.repeatMode === 'one'}
-            <RepeatOnce size={20} weight="bold" />
-          {:else}
-            <Repeat size={20} weight={playback.repeatMode !== 'off' ? 'bold' : 'regular'} />
-          {/if}
-        </button>
+          <button
+            type="button"
+            class="player-mode"
+            aria-label="Repeat"
+            aria-pressed={playback.repeatMode !== 'off'}
+            disabled={repeatBusy}
+            onclick={toggleRepeat}
+          >
+            {#if playback.repeatMode === 'one'}
+              <RepeatOnce size={20} weight="bold" />
+            {:else}
+              <Repeat size={20} weight={playback.repeatMode !== 'off' ? 'bold' : 'regular'} />
+            {/if}
+          </button>
+        </div>
       </div>
     </section>
   </div>
@@ -4727,6 +5457,17 @@
             <span>open audio file</span>
           </span>
         </button>
+        <button type="button" class="menu-list-item" onclick={() => { toggleThemeMode(); }}>
+          <span class="menu-list-left">
+            {#if themeMode === 'light'}
+              <Moon size={18} weight="regular" />
+            {:else}
+              <Sun size={18} weight="regular" />
+            {/if}
+            <span>appearance</span>
+          </span>
+          <span class="menu-list-value">{themeMode}</span>
+        </button>
         <button type="button" class="menu-list-item" onclick={() => { menuSheetOpen = false; settingsReturnToNowPlaying = nowPlayingOpen; nowPlayingOpen = false; settings = true; settingsPage = null; }}>
           <span class="menu-list-left">
             <Gear size={18} weight="regular" />
@@ -4826,21 +5567,13 @@
       {#if !nativeAudioAvailable}
         <p class="inline-message">{nativeOnlyNotice}</p>
       {:else}
-        <div class="timer-presets">
-          {#each SLEEP_PRESETS as mins (mins)}
-            <button type="button" onclick={() => applySleepTimer(mins, false)}>
-              {mins} minutes
-            </button>
-          {/each}
-          <button type="button" class:chosen={playback?.sleepTimerEndOfTrack} onclick={() => applySleepTimer(null, true)}>
-            end of track
-          </button>
-          {#if playback?.sleepTimerActive}
-            <button type="button" class="span-full danger-btn" onclick={clearSleepTimer}>
-              cancel timer
-            </button>
-          {/if}
-        </div>
+        <RadialTimerDial
+          active={playback?.sleepTimerActive ?? false}
+          endOfTrack={playback?.sleepTimerEndOfTrack ?? false}
+          remainingMs={playback?.sleepTimerRemainingMs ?? 0}
+          onApply={(mins, eot) => void applySleepTimer(mins, eot)}
+          onCancel={() => void clearSleepTimer()}
+        />
       {/if}
     </div>
   </div>

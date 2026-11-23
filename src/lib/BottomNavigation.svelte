@@ -187,7 +187,7 @@
     justify-content: center;
     pointer-events: none;
     z-index: 1;
-    transition: transform var(--mote-duration-nav) var(--mote-ease-inout);
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .nav-indicator-slot.dragging {
     transition: none;
@@ -197,7 +197,11 @@
     max-width: 112px;
     height: 40px;
     border-radius: 999px;
-    background: var(--mote-text-primary);
+    background: linear-gradient(155deg, #FFFFFF 0%, #E7ECF7 100%);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow:
+      inset 0 1px 1px #FFFFFF,
+      0 6px 20px rgba(255, 255, 255, 0.24);
   }
   .nav-tab {
     position: relative;
@@ -219,8 +223,22 @@
     -webkit-tap-highlight-color: transparent;
     transition:
       color var(--mote-duration-nav) var(--mote-ease-inout),
-      gap var(--mote-duration-nav) var(--mote-ease-inout),
+      gap 320ms cubic-bezier(0.22, 1, 0.36, 1),
       transform var(--mote-duration-tap) var(--mote-ease-decel);
+  }
+  .nav-tab:not(.active)::before {
+    content: '';
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.26),
+      0 3px 10px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+    transition: opacity 220ms ease, transform 220ms ease;
   }
   .nav-tab:active {
     transform: scale(0.96);
@@ -259,5 +277,22 @@
     outline: 1.5px solid rgba(220, 196, 165, 0.55);
     outline-offset: -6px;
     border-radius: 12px;
+  }
+  :global(:root[data-theme='light']) .nav-active-pill {
+    background: linear-gradient(155deg, rgba(24, 32, 52, 0.88) 0%, rgba(15, 20, 32, 0.94) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.35),
+      0 8px 20px rgba(15, 23, 42, 0.22);
+  }
+  :global(:root[data-theme='light']) .nav-tab.active {
+    color: #FFFFFF;
+  }
+  :global(:root[data-theme='light']) .nav-tab:not(.active)::before {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.76) 0%, rgba(238, 243, 252, 0.45) 100%);
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 1),
+      0 3px 10px rgba(15, 23, 42, 0.06);
   }
 </style>
