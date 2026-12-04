@@ -8,8 +8,33 @@ let active = 0;
 let generation = 0;
 const resetListeners = new Set<() => void>();
 
-function resolveArtworkCacheKey(id: number, cacheKey?: string): string {
-  return cacheKey?.trim() || `track:${id}`;
+let sharedObserver: IntersectionObserver | null = null;
+const visibilityCallbacks = new WeakMap<Element, (visible: boolean) => void>();
+
+export function observeVisibility(element: Element, onChange: (visible: boolean) => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    onChange(true);
+    return () => {};
+  }
+  if (!sharedObserver) {
+    sharedObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const cb = visibilityCallbacks.get(entry.target);
+        if (cb) cb(entry.isIntersecting);
+      }
+    }, { rootMargin: '280px' });
+  }
+  visibilityCallbacks.set(element, onChange);
+  sharedObserver.observe(element);
+  return () => {
+    visibilityCallbacks.delete(element);
+    sharedObserver?.unobserve(element);
+  };
+}
+
+function resolveArtworkCacheKey(id: number, cacheKey?: string, maxSize = 200): string {
+  const base = cacheKey?.trim() || `track:${id}`;
+  return `${base}@${maxSize}`;
 }
 
 /** Validate and decode before exposing artwork to a visible image element. */
@@ -44,16 +69,16 @@ export function onArtworkCacheCleared(listener: () => void): () => void {
 function pump() {
   while (active < 3 && pending.length) { active++; pending.shift()?.(); }
 }
-export function trackArtwork(id: number, cacheKey?: string): Promise<string | null> {
+export function trackArtwork(id: number, cacheKey?: string, maxSize = 200): Promise<string | null> {
   if (!nativeAudioAvailable) return Promise.resolve(null);
-  const key = resolveArtworkCacheKey(id, cacheKey);
+  const key = resolveArtworkCacheKey(id, cacheKey, maxSize);
   const existing = cache.get(key);
   if (existing) { cache.delete(key); cache.set(key, existing); return existing; }
   const requestGeneration = generation;
   const request: Promise<string | null> = new Promise<string | null>(resolve => {
     pending.push(() => {
       if (requestGeneration !== generation) { active--; resolve(null); pump(); return; }
-      invoke<string | null>('track_artwork', { id })
+      invoke<string | null>('track_artwork', { id, maxSize })
         .then(source => {
           if (requestGeneration !== generation) return null;
           return prepareArtwork(source).then(value => {

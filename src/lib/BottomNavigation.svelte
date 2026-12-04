@@ -288,11 +288,14 @@
   :global(:root[data-theme='light']) .nav-tab.active {
     color: #FFFFFF;
   }
+  :global(:root[data-theme='light']) .nav-tab:not(.active) {
+    color: rgba(15, 23, 42, 0.78);
+  }
   :global(:root[data-theme='light']) .nav-tab:not(.active)::before {
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.76) 0%, rgba(238, 243, 252, 0.45) 100%);
-    border-color: rgba(255, 255, 255, 0.92);
+    background: linear-gradient(155deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0.03) 100%);
+    border-color: rgba(15, 23, 42, 0.14);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 1),
-      0 3px 10px rgba(15, 23, 42, 0.06);
+      inset 0 1px 1px rgba(255, 255, 255, 0.85),
+      0 2px 6px rgba(15, 23, 42, 0.06);
   }
 </style>

@@ -61,7 +61,9 @@
       return;
     }
     const rect = menu.getBoundingClientRect();
-    menuOpenUpward = rect.bottom + 240 > window.innerHeight && rect.top > 200;
+    const dock = document.querySelector<HTMLElement>('.bottom-dock');
+    const bottomLimit = dock ? dock.getBoundingClientRect().top - 8 : window.innerHeight - 16;
+    menuOpenUpward = rect.bottom + 240 > bottomLimit && rect.top > 240;
   }
 
   function handleMenuToggle() {
@@ -193,7 +195,8 @@
       <summary aria-label={`Actions for ${cleanTitle}`}>
         <DotsThreeVertical size={18} weight="bold" />
       </summary>
-      <div class="song-action-menu" class:open-upward={menuOpenUpward}>
+      {#if menuOpen}
+        <div class="song-action-menu" class:open-upward={menuOpenUpward}>
         {#if onFavorite}
           <button
             type="button"
@@ -252,7 +255,8 @@
             <span>delete from device</span>
           </button>
         {/if}
-      </div>
+        </div>
+      {/if}
     </details>
   {/if}
 </div>

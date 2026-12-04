@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-
   let {
     variant = 'compact',
     seed = 'mote',
@@ -36,96 +34,19 @@
   });
   const palette = $derived(FALLBACK_PALETTES[seedHash % FALLBACK_PALETTES.length]);
   const gradSuffix = $derived(`${variant}-${seedHash.toString(36)}`);
-
-  // Rotation angle (degrees) for the MOTE orbital arcs on Hero emblem:
-  // "Everything rests. Music moves." -> 1 revolution every 22s when playing & visible.
-  let orbitAngle = $state(0);
-  let frameId = 0;
-  let settleFrameId = 0;
-  let prevSpinAt = 0;
-
-  function stopAnimations() {
-    if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }
-    if (settleFrameId) { cancelAnimationFrame(settleFrameId); settleFrameId = 0; }
-    prevSpinAt = 0;
-  }
-
-  function startListeningOrbit() {
-    if (settleFrameId) { cancelAnimationFrame(settleFrameId); settleFrameId = 0; }
-    if (frameId) return;
-    prevSpinAt = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min(80, Math.max(0, now - prevSpinAt));
-      prevSpinAt = now;
-      orbitAngle = (orbitAngle + (dt * 360) / 9_000) % 360;
-      frameId = requestAnimationFrame(step);
-    };
-    frameId = requestAnimationFrame(step);
-  }
-
-  function settleToRest() {
-    if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }
-    prevSpinAt = 0;
-    if (orbitAngle === 0 || motionReduced) {
-      orbitAngle = 0;
-      return;
-    }
-    if (settleFrameId) return;
-    const startAngle = orbitAngle;
-    const targetAngle = startAngle > 180 ? 360 : 0;
-    const startTime = performance.now();
-    const duration = 450;
-    const step = (now: number) => {
-      const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / duration);
-      // Smooth cubic-bezier(0.2, 0, 0, 1) ease-out approximation: 1 - (1 - t)^3
-      const eased = 1 - Math.pow(1 - t, 3);
-      orbitAngle = (startAngle + (targetAngle - startAngle) * eased) % 360;
-      if (t < 1) {
-        settleFrameId = requestAnimationFrame(step);
-      } else {
-        orbitAngle = 0;
-        settleFrameId = 0;
-      }
-    };
-    settleFrameId = requestAnimationFrame(step);
-  }
-
-  $effect(() => {
-    const shouldSpin = isHero && playing && active && !motionReduced;
-    if (!isHero) {
-      stopAnimations();
-      return;
-    }
-    if (shouldSpin && !document.hidden) {
-      startListeningOrbit();
-    } else if (!active || motionReduced || document.hidden) {
-      stopAnimations();
-      orbitAngle = 0;
-    } else {
-      settleToRest();
-    }
-  });
-
-  onDestroy(stopAnimations);
+  const isAnimating = $derived(isHero && playing && active && !motionReduced);
 </script>
 
 <span
   class="mote-artwork-fallback"
   class:hero={isHero}
+  class:is-playing={isAnimating}
   style:--fb-c1={palette[0]}
   style:--fb-c2={palette[1]}
   style:--fb-c3={palette[2]}
   aria-hidden="true"
 >
   {#if isHero}
-    {@const theta = 0.65 + (orbitAngle * Math.PI) / 180}
-    {@const sinTheta = Math.sin(theta)}
-    {@const planetX = (120 + 106 * Math.cos(theta)).toFixed(2)}
-    {@const planetY = (120 + 25 * sinTheta).toFixed(2)}
-    {@const planetInFront = sinTheta >= 0}
-    {@const planetRadius = (3.7 + 0.7 * sinTheta).toFixed(2)}
-    {@const planetOpacity = (0.72 + 0.28 * sinTheta).toFixed(2)}
     <svg class="mote-hero-emblem" viewBox="0 0 240 240" fill="none">
       <defs>
         <radialGradient id={`moteAura-${gradSuffix}`} cx="50%" cy="50%" r="50%">
@@ -169,7 +90,7 @@
         <circle cx="0" cy="0" r="1.2" fill="#FFFFFF" />
       </g>
 
-      <!-- Fixed tilted Saturn ring (back half) + planet dot when orbiting behind the vinyl disc -->
+      <!-- Fixed tilted Saturn ring (back half) -->
       <g transform="rotate(-26 120 120)">
         <path
           d="M 14 120 A 106 25 0 0 1 226 120"
@@ -177,24 +98,24 @@
           stroke-width="1.35"
           stroke-linecap="round"
         />
-        {#if !planetInFront}
-          <circle cx={planetX} cy={planetY} r="10" fill={`url(#motePlanetGlow-${gradSuffix})`} opacity={planetOpacity} />
-          <circle cx={planetX} cy={planetY} r={planetRadius} fill={palette[2]} opacity={planetOpacity} />
-        {/if}
       </g>
 
-      <!-- Fixed Central Dark Vinyl Record Disc -->
-      <circle cx="120" cy="120" r="66" fill={`url(#moteVinylSheen-${gradSuffix})`} stroke={palette[0]} stroke-opacity="0.24" stroke-width="1" />
-      <circle cx="120" cy="120" r="54" stroke="#232838" stroke-width="0.65" stroke-opacity="0.65" />
-      <circle cx="120" cy="120" r="42" stroke="#232838" stroke-width="0.65" stroke-opacity="0.55" />
-      <circle cx="120" cy="120" r="30" stroke="#232838" stroke-width="0.65" stroke-opacity="0.5" />
+      <!-- Central Dark Vinyl Record Disc (rotates via CSS compositor when playing) -->
+      <g class="mote-vinyl-disc">
+        <circle cx="120" cy="120" r="66" fill={`url(#moteVinylSheen-${gradSuffix})`} stroke={palette[0]} stroke-opacity="0.24" stroke-width="1" />
+        <circle cx="120" cy="120" r="54" stroke="#232838" stroke-width="0.65" stroke-opacity="0.65" />
+        <circle cx="120" cy="120" r="42" stroke="#232838" stroke-width="0.65" stroke-opacity="0.55" />
+        <circle cx="120" cy="120" r="30" stroke="#232838" stroke-width="0.65" stroke-opacity="0.5" />
+        <!-- Subtle highlight notch so rotation is visible -->
+        <path d="M 120 62 A 58 58 0 0 1 162 80" stroke={palette[1]} stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round" />
 
-      <!-- Center Vinyl Label & Spindle Hole -->
-      <circle cx="120" cy="120" r="17" fill={palette[0]} fill-opacity="0.22" />
-      <circle cx="120" cy="120" r="14.5" fill="#FFFFFF" />
-      <circle cx="120" cy="120" r="2.3" fill="#06070A" />
+        <!-- Center Vinyl Label & Spindle Hole -->
+        <circle cx="120" cy="120" r="17" fill={palette[0]} fill-opacity="0.22" />
+        <circle cx="120" cy="120" r="14.5" fill="#FFFFFF" />
+        <circle cx="120" cy="120" r="2.3" fill="#06070A" />
+      </g>
 
-      <!-- Fixed tilted Saturn ring (front half) + planet dot when orbiting in front of the vinyl disc -->
+      <!-- Fixed tilted Saturn ring (front half) + planet dot -->
       <g transform="rotate(-26 120 120)">
         <path
           d="M 226 120 A 106 25 0 0 1 14 120"
@@ -202,10 +123,8 @@
           stroke-width="1.75"
           stroke-linecap="round"
         />
-        {#if planetInFront}
-          <circle cx={planetX} cy={planetY} r="11.5" fill={`url(#motePlanetGlow-${gradSuffix})`} />
-          <circle cx={planetX} cy={planetY} r={planetRadius} fill={palette[2]} />
-        {/if}
+        <circle cx="204.37" cy="135.13" r="11.5" fill={`url(#motePlanetGlow-${gradSuffix})`} />
+        <circle cx="204.37" cy="135.13" r="4.12" fill={palette[2]} />
       </g>
     </svg>
   {:else}
@@ -264,6 +183,18 @@
     width: 94%;
     height: 94%;
     display: block;
+  }
+  .mote-vinyl-disc {
+    transform-origin: 120px 120px;
+    animation: moteVinylSpin 14s linear infinite;
+    animation-play-state: paused;
+  }
+  .mote-artwork-fallback.is-playing .mote-vinyl-disc {
+    animation-play-state: running;
+  }
+  @keyframes moteVinylSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
   .mote-compact-mark {
     width: 82%;

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{path::Path, time::Duration};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-const SCHEMA_VERSION: i64 = 13;
+const SCHEMA_VERSION: i64 = 14;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,18 +124,6 @@ pub enum TrackSort {
     Album,
     Duration,
     Recent,
-}
-
-impl TrackSort {
-    fn code(self) -> i64 {
-        match self {
-            TrackSort::Title => 0,
-            TrackSort::Artist => 1,
-            TrackSort::Album => 2,
-            TrackSort::Duration => 3,
-            TrackSort::Recent => 4,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -550,6 +538,12 @@ impl LibraryDb {
                 PRAGMA user_version = 13;",
             )?;
         }
+        if version <= 13 {
+            transaction.execute_batch(
+                "CREATE INDEX IF NOT EXISTS tracks_available_id ON tracks(available, id DESC);
+                PRAGMA user_version = 14;",
+            )?;
+        }
         transaction.commit()?;
         Ok(Self { connection })
     }
@@ -847,18 +841,36 @@ impl LibraryDb {
         favorites_only: bool,
         sort: TrackSort,
     ) -> rusqlite::Result<Vec<LibraryTrack>> {
-        let sort_code = sort.code();
-        let mut statement = self.connection.prepare(
-            "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
-             FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
-             WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
-             ORDER BY CASE WHEN ?4 = 4 THEN t.id END DESC,
-               CASE WHEN ?4 = 1 THEN t.artist IS NULL WHEN ?4 = 2 THEN t.album IS NULL WHEN ?4 = 3 THEN t.duration_ms IS NULL ELSE 0 END,
-               CASE WHEN ?4 = 1 THEN t.artist WHEN ?4 = 2 THEN t.album END COLLATE NOCASE,
-               CASE WHEN ?4 = 3 THEN t.duration_ms END, t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
-        )?;
+        let sql = match sort {
+            TrackSort::Title =>
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
+            TrackSort::Artist =>
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.artist IS NULL, t.artist COLLATE NOCASE, t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
+            TrackSort::Album =>
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.album IS NULL, t.album COLLATE NOCASE, t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
+            TrackSort::Duration =>
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.duration_ms IS NULL, t.duration_ms, t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
+            TrackSort::Recent =>
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.id DESC LIMIT ?2 OFFSET ?3",
+        };
+        let mut statement = self.connection.prepare_cached(sql)?;
         let rows = statement.query_map(
-            params![favorites_only, limit.min(200), offset, sort_code],
+            params![favorites_only, limit.min(200), offset],
             |row| {
                 Ok(LibraryTrack {
                     id: row.get(0)?,
@@ -877,7 +889,7 @@ impl LibraryDb {
         rows.collect()
     }
 
-    /// Bounded, Unicode-aware fallback until a dedicated multilingual search index exists.
+    /// Bounded, Unicode-aware search with cached prepared statements for common 1-2 term queries.
     pub fn search_tracks(
         &self,
         query: &str,
@@ -894,18 +906,9 @@ impl LibraryDb {
         if terms.is_empty() || limit == 0 {
             return Ok(Vec::new());
         }
-        // SQL structure contains only fixed text; every user term is bound as a parameter.
-        let mut sql = String::from("SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id WHERE t.available = 1");
-        let mut values: Vec<rusqlite::types::Value> = Vec::with_capacity(terms.len() + 2);
-        for term in terms {
-            sql.push_str(" AND instr(t.search_text, ?) > 0");
-            values.push(rusqlite::types::Value::Text(term.to_owned()));
-        }
-        sql.push_str(" ORDER BY t.title COLLATE NOCASE, t.id LIMIT ? OFFSET ?");
-        values.push(rusqlite::types::Value::Integer(i64::from(limit.min(100))));
-        values.push(rusqlite::types::Value::Integer(i64::from(offset)));
-        let mut statement = self.connection.prepare(&sql)?;
-        let rows = statement.query_map(rusqlite::params_from_iter(values), |row| {
+        let bounded_limit = i64::from(limit.min(100));
+        let offset_val = i64::from(offset);
+        let row_mapper = |row: &rusqlite::Row<'_>| {
             Ok(LibraryTrack {
                 id: row.get(0)?,
                 title: row.get(1)?,
@@ -918,7 +921,39 @@ impl LibraryDb {
                 duration_ms: row.get(8)?,
                 favorite: row.get(9)?,
             })
-        })?;
+        };
+        if terms.len() == 1 {
+            let mut statement = self.connection.prepare_cached(
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND instr(t.search_text, ?1) > 0
+                 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?2 OFFSET ?3",
+            )?;
+            let rows = statement.query_map(params![terms[0], bounded_limit, offset_val], row_mapper)?;
+            return rows.collect();
+        }
+        if terms.len() == 2 {
+            let mut statement = self.connection.prepare_cached(
+                "SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND instr(t.search_text, ?1) > 0 AND instr(t.search_text, ?2) > 0
+                 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?3 OFFSET ?4",
+            )?;
+            let rows = statement.query_map(params![terms[0], terms[1], bounded_limit, offset_val], row_mapper)?;
+            return rows.collect();
+        }
+        // SQL structure contains only fixed text; every user term is bound as a parameter.
+        let mut sql = String::from("SELECT t.id, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms, f.track_id IS NOT NULL FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id WHERE t.available = 1");
+        let mut values: Vec<rusqlite::types::Value> = Vec::with_capacity(terms.len() + 2);
+        for term in terms {
+            sql.push_str(" AND instr(t.search_text, ?) > 0");
+            values.push(rusqlite::types::Value::Text(term.to_owned()));
+        }
+        sql.push_str(" ORDER BY t.title COLLATE NOCASE, t.id LIMIT ? OFFSET ?");
+        values.push(rusqlite::types::Value::Integer(bounded_limit));
+        values.push(rusqlite::types::Value::Integer(offset_val));
+        let mut statement = self.connection.prepare(&sql)?;
+        let rows = statement.query_map(rusqlite::params_from_iter(values), row_mapper)?;
         rows.collect()
     }
 
@@ -969,17 +1004,35 @@ impl LibraryDb {
         favorites_only: bool,
         start_track_id: Option<i64>,
     ) -> rusqlite::Result<Option<(Vec<ScannedTrack>, usize)>> {
-        let sort_code = sort.code();
-        let mut statement = self.connection.prepare(
-            "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
-             FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
-             WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
-             ORDER BY CASE WHEN ?2 = 4 THEN t.id END DESC,
-               CASE WHEN ?2 = 1 THEN t.artist IS NULL WHEN ?2 = 2 THEN t.album IS NULL WHEN ?2 = 3 THEN t.duration_ms IS NULL ELSE 0 END,
-               CASE WHEN ?2 = 1 THEN t.artist WHEN ?2 = 2 THEN t.album END COLLATE NOCASE,
-               CASE WHEN ?2 = 3 THEN t.duration_ms END, t.title COLLATE NOCASE, t.id LIMIT 10000",
-        )?;
-        let mut rows = statement.query(params![favorites_only, sort_code])?;
+        let sql = match sort {
+            TrackSort::Title =>
+                "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.title COLLATE NOCASE, t.id LIMIT 10000",
+            TrackSort::Artist =>
+                "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.artist IS NULL, t.artist COLLATE NOCASE, t.title COLLATE NOCASE, t.id LIMIT 10000",
+            TrackSort::Album =>
+                "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.album IS NULL, t.album COLLATE NOCASE, t.title COLLATE NOCASE, t.id LIMIT 10000",
+            TrackSort::Duration =>
+                "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.duration_ms IS NULL, t.duration_ms, t.title COLLATE NOCASE, t.id LIMIT 10000",
+            TrackSort::Recent =>
+                "SELECT t.id, t.uri, t.title, t.artist, t.album, t.genre, t.track_number, t.disc_number, t.year, t.duration_ms
+                 FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id
+                 WHERE t.available = 1 AND (?1 = 0 OR f.track_id IS NOT NULL)
+                 ORDER BY t.id DESC LIMIT 10000",
+        };
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let mut rows = statement.query(params![favorites_only])?;
         let mut tracks = Vec::new();
         let mut start_index = None;
         while let Some(row) = rows.next()? {
@@ -1015,16 +1068,15 @@ impl LibraryDb {
                     MAX(t.year), COUNT(*),
                     COALESCE(SUM(t.duration_ms), 0), MIN(t.id)
              FROM tracks t WHERE t.available = 1 AND t.album IS NOT NULL AND trim(t.album) != ''
-             AND EXISTS (SELECT 1 FROM tracks m WHERE m.available = 1
-                         AND m.album = t.album COLLATE NOCASE
-                         AND m.artist IS t.artist COLLATE NOCASE",
+             GROUP BY t.album COLLATE NOCASE, t.artist COLLATE NOCASE
+             HAVING MAX(CASE WHEN 1=1",
         );
         let mut values = Vec::with_capacity(terms.len() + 1);
         for term in terms {
-            sql.push_str(" AND instr(m.search_text, ?) > 0");
+            sql.push_str(" AND instr(t.search_text, ?) > 0");
             values.push(rusqlite::types::Value::Text(term));
         }
-        sql.push_str(") GROUP BY t.album COLLATE NOCASE, t.artist COLLATE NOCASE
+        sql.push_str(" THEN 1 ELSE 0 END) = 1
                      ORDER BY t.album COLLATE NOCASE, t.artist COLLATE NOCASE LIMIT ?");
         values.push(rusqlite::types::Value::Integer(i64::from(limit.min(20))));
         let mut statement = self.connection.prepare(&sql)?;
@@ -1057,15 +1109,16 @@ impl LibraryDb {
         let mut sql = String::from(
             "SELECT t.artist, COUNT(DISTINCT t.album), COUNT(*)
              FROM tracks t WHERE t.available = 1 AND t.artist IS NOT NULL AND trim(t.artist) != ''
-             AND EXISTS (SELECT 1 FROM tracks m WHERE m.available = 1
-                         AND m.artist = t.artist COLLATE NOCASE",
+             GROUP BY t.artist COLLATE NOCASE
+             HAVING MAX(CASE WHEN 1=1",
         );
         let mut values = Vec::with_capacity(terms.len() + 1);
         for term in terms {
-            sql.push_str(" AND instr(m.search_text, ?) > 0");
+            sql.push_str(" AND instr(t.search_text, ?) > 0");
             values.push(rusqlite::types::Value::Text(term));
         }
-        sql.push_str(") GROUP BY t.artist COLLATE NOCASE ORDER BY t.artist COLLATE NOCASE LIMIT ?");
+        sql.push_str(" THEN 1 ELSE 0 END) = 1
+                     ORDER BY t.artist COLLATE NOCASE LIMIT ?");
         values.push(rusqlite::types::Value::Integer(i64::from(limit.min(20))));
         let mut statement = self.connection.prepare(&sql)?;
         let rows = statement.query_map(rusqlite::params_from_iter(values), |row| {
@@ -4106,5 +4159,50 @@ mod tests {
         let legacy_v2: UserDataBackup = serde_json::from_str(legacy_v2_json).unwrap();
         let legacy_summary = dest.import_user_data(&legacy_v2).unwrap();
         assert_eq!(legacy_summary.playlists_restored, 0);
+    }
+
+    #[test]
+    fn sorted_listing_and_single_pass_collection_search_preserve_results() {
+        let mut db = db();
+        let mut t1 = track("content://s1", "Alpha");
+        t1.artist = Some("Zed".into());
+        t1.album = Some("Beta Album".into());
+        t1.duration_ms = Some(300_000);
+        let mut t2 = track("content://s2", "Gamma");
+        t2.artist = Some("Amy".into());
+        t2.album = Some("Alpha Album".into());
+        t2.duration_ms = Some(120_000);
+        let mut t3 = track("content://s3", "Beta");
+        t3.duration_ms = None;
+        db.merge_scan("src1", "Device", &[t1, t2, t3]).unwrap();
+
+        let id1 = db.track_id("src1", "content://s1").unwrap().unwrap();
+        db.set_favorite(id1, true).unwrap();
+
+        let by_title: Vec<_> = db.list_tracks_sorted(10, 0, false, TrackSort::Title).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(by_title, vec!["Alpha", "Beta", "Gamma"]);
+
+        let by_recent: Vec<_> = db.list_tracks_sorted(10, 0, false, TrackSort::Recent).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(by_recent, vec!["Beta", "Gamma", "Alpha"]);
+
+        let by_artist: Vec<_> = db.list_tracks_sorted(10, 0, false, TrackSort::Artist).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(by_artist, vec!["Gamma", "Alpha", "Beta"]);
+
+        let by_album: Vec<_> = db.list_tracks_sorted(10, 0, false, TrackSort::Album).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(by_album, vec!["Gamma", "Alpha", "Beta"]);
+
+        let by_duration: Vec<_> = db.list_tracks_sorted(10, 0, false, TrackSort::Duration).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(by_duration, vec!["Gamma", "Alpha", "Beta"]);
+
+        let fav_recent: Vec<_> = db.list_tracks_sorted(10, 0, true, TrackSort::Recent).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(fav_recent, vec!["Alpha"]);
+
+        let albums = db.search_albums("beta zed", 10).unwrap();
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].title, "Beta Album");
+
+        let artists = db.search_artists("amy gamma", 10).unwrap();
+        assert_eq!(artists.len(), 1);
+        assert_eq!(artists[0].name, "Amy");
     }
 }

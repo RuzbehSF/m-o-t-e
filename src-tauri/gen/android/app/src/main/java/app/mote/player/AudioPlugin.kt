@@ -24,7 +24,11 @@ import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.AtomicFile
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
@@ -74,7 +78,7 @@ class BatchTrackQueueArgs { var tracks: Array<TrackArgs> = emptyArray(); var pla
 class QueueArgs { var tracks: Array<TrackArgs> = emptyArray(); var startIndex: Int = 0 }
 
 @InvokeArg
-class ArtworkArgs { lateinit var uri: String }
+class ArtworkArgs { lateinit var uri: String; var maxSize: Int? = null }
 
 @InvokeArg
 class QueuePageArgs { var offset: Int = 0; var expectedRevision: Long? = null }
@@ -154,7 +158,9 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
 
     private val scanning = AtomicBoolean(false)
     private val artworkExecutor = Executors.newFixedThreadPool(4)
-    private val artworkCache = LruCache<String, String>(32)
+    private val artworkCache = LruCache<String, String>(64)
+    private val safCacheLock = Any()
+    private val artworkDiskLock = Any()
     private var webView: WebView? = null
     private var controller: MediaController? = null
     private var connection: ListenableFuture<MediaController>? = null
@@ -678,6 +684,45 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun readSafFolderCache(): JSONObject {
+        val file = File(activity.cacheDir, "saf-folder-cache.json")
+        if (!file.isFile || file.length() > 8 * 1024 * 1024) return JSONObject()
+        return try {
+            AtomicFile(file).openRead().use { input ->
+                JSONObject(input.readBytes().toString(StandardCharsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
+    private fun writeSafFolderCache(cache: JSONObject) {
+        val file = File(activity.cacheDir, "saf-folder-cache.json")
+        val atomic = AtomicFile(file)
+        val trimmed = if (cache.length() > MAX_FOLDER_TRACKS) {
+            val next = JSONObject()
+            val keys = cache.keys()
+            var count = 0
+            while (keys.hasNext() && count < MAX_FOLDER_TRACKS) {
+                val k = keys.next()
+                next.put(k, cache.get(k))
+                count++
+            }
+            next
+        } else cache
+        val bytes = trimmed.toString().toByteArray(StandardCharsets.UTF_8)
+        if (bytes.size > 8 * 1024 * 1024) return
+        var stream: java.io.FileOutputStream? = null
+        try {
+            stream = atomic.startWrite()
+            stream.write(bytes)
+            atomic.finishWrite(stream)
+            stream = null
+        } catch (_: Exception) {
+            if (stream != null) try { atomic.failWrite(stream) } catch (_: Exception) { }
+        }
+    }
+
     private fun scanFolderTree(treeUri: Uri, rootId: String): JSArray {
         val tracks = JSArray()
         val pendingDirectories = mutableListOf(rootId)
@@ -686,8 +731,12 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
-            OpenableColumns.DISPLAY_NAME
+            OpenableColumns.DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
         )
+        val safCache = synchronized(safCacheLock) { readSafFolderCache() }
+        var safCacheDirty = false
         while (pendingDirectories.isNotEmpty()) {
             val parentId = pendingDirectories.removeAt(pendingDirectories.lastIndex)
             if (!visitedDirectories.add(parentId)) continue
@@ -698,6 +747,8 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                 val idColumn = it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val mimeColumn = it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val nameColumn = it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
+                val modifiedColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val sizeColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 while (it.moveToNext()) {
                     visitedDocuments++
                     if (visitedDocuments > MAX_FOLDER_DOCUMENTS) throw IllegalStateException("This folder contains too many documents to scan safely")
@@ -709,10 +760,37 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                     } else if (isAudioDocument(mimeType, name)) {
                         if (tracks.length() >= MAX_FOLDER_TRACKS) throw IllegalStateException("This build supports folders with up to 10,000 audio files")
                         val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-                        tracks.put(readAudioDocument(documentUri, name))
+                        val docKey = documentUri.toString()
+                        val lastModified = if (modifiedColumn >= 0 && !it.isNull(modifiedColumn)) it.getLong(modifiedColumn) else 0L
+                        val docSize = if (sizeColumn >= 0 && !it.isNull(sizeColumn)) it.getLong(sizeColumn) else -1L
+                        val cachedEntry = if (lastModified > 0L) safCache.optJSONObject(docKey) else null
+                        val cachedTrack = if (
+                            cachedEntry != null &&
+                            cachedEntry.optLong("lastModified", -1L) == lastModified &&
+                            cachedEntry.optLong("size", -2L) == docSize
+                        ) cachedEntry.optJSONObject("track") else null
+                        if (cachedTrack != null) {
+                            tracks.put(JSObject(cachedTrack.toString()))
+                        } else {
+                            val trackObj = readAudioDocument(documentUri, name)
+                            tracks.put(trackObj)
+                            if (lastModified > 0L) {
+                                safCache.put(
+                                    docKey,
+                                    JSONObject()
+                                        .put("lastModified", lastModified)
+                                        .put("size", docSize)
+                                        .put("track", JSONObject(trackObj.toString()))
+                                )
+                                safCacheDirty = true
+                            }
+                        }
                     }
                 }
             }
+        }
+        if (safCacheDirty) {
+            synchronized(safCacheLock) { writeSafFolderCache(safCache) }
         }
         return tracks
     }
@@ -1140,22 +1218,31 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("The playback queue is updating. Please try again.")
             return
         }
-        withController(invoke, onFailure = { cancelQueueMutation(mutationRevision) }) { player ->
-            if (!queueMutationIsCurrent(mutationRevision)) {
-                cancelQueueMutation(mutationRevision)
-                invoke.reject("The playback queue changed before the playlist could be opened.")
-                return@withController
+        val submitItems: (List<MediaItem>) -> Unit = { items ->
+            withController(invoke, onFailure = { cancelQueueMutation(mutationRevision) }) { player ->
+                if (!queueMutationIsCurrent(mutationRevision)) {
+                    cancelQueueMutation(mutationRevision)
+                    invoke.reject("The playback queue changed before the playlist could be opened.")
+                    return@withController
+                }
+                if (!markQueueMutationSubmitted(mutationRevision)) {
+                    cancelQueueMutation(mutationRevision)
+                    invoke.reject("The playback queue changed before the playlist could be opened.")
+                    return@withController
+                }
+                player.setMediaItems(items, args.startIndex, 0L)
+                player.prepare()
+                player.play()
+                invoke.resolve()
             }
-            val items = args.tracks.map { buildMediaItem(it) }
-            if (!markQueueMutationSubmitted(mutationRevision)) {
-                cancelQueueMutation(mutationRevision)
-                invoke.reject("The playback queue changed before the playlist could be opened.")
-                return@withController
+        }
+        if (args.tracks.size > 100) {
+            artworkExecutor.execute {
+                val items = args.tracks.map { buildMediaItem(it) }
+                activity.runOnUiThread { submitItems(items) }
             }
-            player.setMediaItems(items, args.startIndex, 0L)
-            player.prepare()
-            player.play()
-            invoke.resolve()
+        } else {
+            submitItems(args.tracks.map { buildMediaItem(it) })
         }
     }
 
@@ -1405,23 +1492,61 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command fun artwork(invoke: Invoke) {
         val args = invoke.parseArgs(ArtworkArgs::class.java)
-        loadArtwork(invoke, args.uri)
+        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 512)
+        loadArtwork(invoke, args.uri, clampedSize)
     }
     @Command fun currentArtwork(invoke: Invoke) = withController(invoke) { player ->
-        loadArtwork(invoke, player.currentMediaItem?.mediaId ?: "")
+        loadArtwork(invoke, player.currentMediaItem?.mediaId ?: "", 512)
     }
-    private fun loadArtwork(invoke: Invoke, uri: String) {
+    private fun artworkCacheFile(cacheKey: String): File {
+        val dir = File(activity.cacheDir, "artwork-cache")
+        if (!dir.exists()) dir.mkdirs()
+        val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray(StandardCharsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return File(dir, "$hex.jpg")
+    }
+    private fun pruneArtworkDiskCacheIfNeeded(dir: File) {
+        val files = dir.listFiles() ?: return
+        var totalBytes = 0L
+        for (file in files) totalBytes += file.length()
+        if (totalBytes <= 24L * 1024L * 1024L) return
+        files.sortBy { it.lastModified() }
+        for (file in files) {
+            if (totalBytes <= 18L * 1024L * 1024L) break
+            val len = file.length()
+            if (file.delete()) totalBytes -= len
+        }
+    }
+    private fun loadArtwork(invoke: Invoke, uri: String, maxSize: Int = 512) {
         if (!uri.startsWith("content://")) { invoke.resolve(JSObject().apply { put("data", null) }); return }
-        val cached = synchronized(artworkCache) { artworkCache.get(uri) }
+        val cacheKey = "$uri|$maxSize"
+        val cached = synchronized(artworkCache) { artworkCache.get(cacheKey) }
         if (cached != null) {
             invoke.resolve(JSObject().apply { put("data", cached) })
             return
         }
         try {
             artworkExecutor.execute {
-                val alreadyCached = synchronized(artworkCache) { artworkCache.get(uri) }
+                val alreadyCached = synchronized(artworkCache) { artworkCache.get(cacheKey) }
                 if (alreadyCached != null) {
                     activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", alreadyCached) }) }
+                    return@execute
+                }
+                val diskFile = artworkCacheFile(cacheKey)
+                val diskBytes = synchronized(artworkDiskLock) {
+                    if (diskFile.isFile && diskFile.length() > 0L) {
+                        try {
+                            diskFile.setLastModified(System.currentTimeMillis())
+                            diskFile.readBytes()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+                }
+                if (diskBytes != null) {
+                    val data = "data:image/jpeg;base64," + Base64.encodeToString(diskBytes, Base64.NO_WRAP)
+                    synchronized(artworkCache) { artworkCache.put(cacheKey, data) }
+                    activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", data) }) }
                     return@execute
                 }
                 var retriever: MediaMetadataRetriever? = null
@@ -1435,18 +1560,33 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                         if (bounds.outWidth > 0 && bounds.outHeight > 0) {
                             var sample = 1
-                            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+                            while (bounds.outWidth / sample > maxSize || bounds.outHeight / sample > maxSize) sample *= 2
                             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                             if (bitmap != null) {
                                 val output = ByteArrayOutputStream()
-                                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                                val quality = if (maxSize <= 200) 78 else 82
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
                                 bitmap.recycle()
-                                data = "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                                val jpegBytes = output.toByteArray()
+                                synchronized(artworkDiskLock) {
+                                    val atomic = AtomicFile(diskFile)
+                                    var stream: java.io.FileOutputStream? = null
+                                    try {
+                                        stream = atomic.startWrite()
+                                        stream.write(jpegBytes)
+                                        atomic.finishWrite(stream)
+                                        stream = null
+                                    } catch (_: Exception) {
+                                        if (stream != null) try { atomic.failWrite(stream) } catch (_: Exception) { }
+                                    }
+                                    diskFile.parentFile?.let(::pruneArtworkDiskCacheIfNeeded)
+                                }
+                                data = "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
                             }
                         }
                     }
                     if (data != null) {
-                        synchronized(artworkCache) { artworkCache.put(uri, data) }
+                        synchronized(artworkCache) { artworkCache.put(cacheKey, data) }
                     }
                     activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", data) }) }
                 } catch (_: Exception) {

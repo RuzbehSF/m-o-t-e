@@ -34,6 +34,9 @@ internal class PlaybackSnapshotStore(context: Context) {
 
     private val baseFile = File(context.filesDir, "playback-queue.json")
     private val atomicFile = AtomicFile(baseFile)
+    private val stateBaseFile = File(context.filesDir, "playback-state.json")
+    private val stateAtomicFile = AtomicFile(stateBaseFile)
+    private var lastPersistedQueueHash: String? = null
     private val writer = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "mote-playback-snapshot").apply { isDaemon = true }
     }
@@ -42,23 +45,43 @@ internal class PlaybackSnapshotStore(context: Context) {
         writer.execute { onLoaded(load()) }
     }
 
+    private fun computeQueueHash(items: List<StoredTrack>): String {
+        var hash = -3750763034362895579L // FNV-1a 64-bit offset basis
+        for (item in items) {
+            for (ch in item.uri) {
+                hash = (hash xor ch.code.toLong()) * 1099511628211L
+            }
+            hash = (hash xor 0x1FL) * 1099511628211L
+            for (ch in item.title) {
+                hash = (hash xor ch.code.toLong()) * 1099511628211L
+            }
+            hash = (hash xor 0x1EL) * 1099511628211L
+        }
+        return java.lang.Long.toUnsignedString(hash, 16) + ":" + items.size
+    }
+
     private fun load(): PlaybackSnapshot? {
         if (baseFile.length() > MAX_SNAPSHOT_BYTES) return discardAndReturnEmpty()
         return try {
             val root = atomicFile.openRead().use { input ->
                 JSONObject(input.readBytes().toString(StandardCharsets.UTF_8))
             }
-            if (root.optInt("version", 0) != SNAPSHOT_VERSION) return discardAndReturnEmpty()
+            val version = root.optInt("version", 0)
+            if (version != 1 && version != SNAPSHOT_VERSION) return discardAndReturnEmpty()
             val storedItems = root.optJSONArray("items") ?: return discardAndReturnEmpty()
             if (storedItems.length() == 0 || storedItems.length() > MAX_QUEUE_ITEMS) return discardAndReturnEmpty()
 
             val items = ArrayList<MediaItem>(storedItems.length())
+            val storedTracks = ArrayList<StoredTrack>(storedItems.length())
             for (index in 0 until storedItems.length()) {
                 val stored = storedItems.optJSONObject(index) ?: return discardAndReturnEmpty()
                 val uriText = stored.optString("uri").takeIf { it.isNotBlank() } ?: return discardAndReturnEmpty()
                 val uri = Uri.parse(uriText)
                 if (uri.scheme != "content") return discardAndReturnEmpty()
                 val mediaId = stored.optString("mediaId", uriText).ifBlank { uriText }
+                val title = stored.optString("title")
+                val artist = stored.optString("artist")
+                val album = stored.optString("album")
                 val trackId = if (stored.has("trackId") && !stored.isNull("trackId")) {
                     when (val rawTrackId = stored.opt("trackId")) {
                         is Long -> rawTrackId
@@ -67,29 +90,64 @@ internal class PlaybackSnapshotStore(context: Context) {
                     }
                 } else null
                 val metadataBuilder = MediaMetadata.Builder()
-                    .setTitle(stored.optString("title").takeIf { it.isNotBlank() })
-                    .setArtist(stored.optString("artist").takeIf { it.isNotBlank() })
-                    .setAlbumTitle(stored.optString("album").takeIf { it.isNotBlank() })
+                    .setTitle(title.takeIf { it.isNotBlank() })
+                    .setArtist(artist.takeIf { it.isNotBlank() })
+                    .setAlbumTitle(album.takeIf { it.isNotBlank() })
                 if (trackId != null) {
                     metadataBuilder.setExtras(Bundle().apply { putLong(EXTRA_TRACK_ID, trackId) })
                 }
                 val metadata = metadataBuilder.build()
                 items.add(MediaItem.Builder().setMediaId(mediaId).setUri(uri).setMediaMetadata(metadata).build())
+                storedTracks.add(StoredTrack(mediaId, uriText, title, artist, album, trackId))
             }
 
-            val currentIndex = root.optInt("currentIndex", 0).coerceIn(items.indices)
-            val repeatMode = root.optInt("repeatMode", Player.REPEAT_MODE_OFF).takeIf {
+            val queueHash = root.optString("queueHash").takeIf { it.isNotBlank() } ?: computeQueueHash(storedTracks)
+            lastPersistedQueueHash = queueHash
+
+            var stateSource = root
+            if (version == SNAPSHOT_VERSION && stateBaseFile.isFile && stateBaseFile.length() in 1..4096) {
+                try {
+                    val stateRoot = stateAtomicFile.openRead().use { input ->
+                        JSONObject(input.readBytes().toString(StandardCharsets.UTF_8))
+                    }
+                    if (stateRoot.optInt("version", 0) == SNAPSHOT_VERSION && stateRoot.optString("queueHash") == queueHash) {
+                        stateSource = stateRoot
+                    }
+                } catch (_: Exception) {
+                    // Fall back to embedded/default state if playback-state.json is unreadable.
+                }
+            }
+
+            val currentIndex = stateSource.optInt("currentIndex", 0).coerceIn(items.indices)
+            val repeatMode = stateSource.optInt("repeatMode", Player.REPEAT_MODE_OFF).takeIf {
                 it == Player.REPEAT_MODE_OFF || it == Player.REPEAT_MODE_ONE || it == Player.REPEAT_MODE_ALL
             } ?: Player.REPEAT_MODE_OFF
             PlaybackSnapshot(
                 items = items,
                 currentIndex = currentIndex,
-                positionMs = root.optLong("positionMs", 0).coerceAtLeast(0),
+                positionMs = stateSource.optLong("positionMs", 0).coerceAtLeast(0),
                 repeatMode = repeatMode,
-                shuffleEnabled = root.optBoolean("shuffleEnabled", false),
+                shuffleEnabled = stateSource.optBoolean("shuffleEnabled", false),
             )
         } catch (_: Exception) {
             discardAndReturnEmpty()
+        }
+    }
+
+    private fun writeAtomic(target: AtomicFile, payload: String, syncFd: Boolean): Boolean {
+        var stream: FileOutputStream? = null
+        return try {
+            stream = target.startWrite()
+            stream.write(payload.toByteArray(StandardCharsets.UTF_8))
+            if (syncFd) stream.fd.sync()
+            target.finishWrite(stream)
+            stream = null
+            true
+        } catch (_: Exception) {
+            if (stream != null) {
+                try { target.failWrite(stream) } catch (_: Exception) { target.delete() }
+            } else target.delete()
+            false
         }
     }
 
@@ -99,23 +157,36 @@ internal class PlaybackSnapshotStore(context: Context) {
             writer.execute {
                 var persisted = false
                 try {
-                    val encoded = snapshot?.let(::encode)
-                    if (encoded == null) {
+                    if (snapshot == null) {
                         atomicFile.delete()
+                        stateAtomicFile.delete()
+                        lastPersistedQueueHash = null
                         persisted = true
                     } else {
-                        var stream: FileOutputStream? = null
-                        try {
-                            stream = atomicFile.startWrite()
-                            stream.write(encoded.toByteArray(StandardCharsets.UTF_8))
-                            stream.fd.sync()
-                            atomicFile.finishWrite(stream)
-                            stream = null
-                            persisted = true
-                        } catch (_: Exception) {
-                            if (stream != null) {
-                                try { atomicFile.failWrite(stream) } catch (_: Exception) { atomicFile.delete() }
-                            } else atomicFile.delete()
+                        val queueHash = computeQueueHash(snapshot.items)
+                        var queueOk = true
+                        if (queueHash != lastPersistedQueueHash || !baseFile.isFile) {
+                            val encodedQueue = encodeQueue(snapshot.items, queueHash)
+                            if (encodedQueue == null) {
+                                atomicFile.delete()
+                                stateAtomicFile.delete()
+                                lastPersistedQueueHash = null
+                                queueOk = false
+                            } else {
+                                queueOk = writeAtomic(atomicFile, encodedQueue, syncFd = true)
+                                if (queueOk) lastPersistedQueueHash = queueHash
+                            }
+                        }
+                        if (queueOk) {
+                            val encodedState = JSONObject()
+                                .put("version", SNAPSHOT_VERSION)
+                                .put("queueHash", queueHash)
+                                .put("currentIndex", snapshot.currentIndex)
+                                .put("positionMs", snapshot.positionMs)
+                                .put("repeatMode", snapshot.repeatMode)
+                                .put("shuffleEnabled", snapshot.shuffleEnabled)
+                                .toString()
+                            persisted = writeAtomic(stateAtomicFile, encodedState, syncFd = false)
                         }
                     }
                 } finally {
@@ -156,10 +227,10 @@ internal class PlaybackSnapshotStore(context: Context) {
         return StoredQueue(items, currentIndex, player.currentPosition.coerceAtLeast(0), player.repeatMode, player.shuffleModeEnabled)
     }
 
-    private fun encode(snapshot: StoredQueue): String? {
-        val output = StringBuilder("{\"version\":$SNAPSHOT_VERSION,\"currentIndex\":${snapshot.currentIndex},\"positionMs\":${snapshot.positionMs},\"repeatMode\":${snapshot.repeatMode},\"shuffleEnabled\":${snapshot.shuffleEnabled},\"items\":[")
+    private fun encodeQueue(items: List<StoredTrack>, queueHash: String): String? {
+        val output = StringBuilder("{\"version\":$SNAPSHOT_VERSION,\"queueHash\":${JSONObject.quote(queueHash)},\"items\":[")
         var encodedBytes = output.toString().toByteArray(StandardCharsets.UTF_8).size
-        for ((index, item) in snapshot.items.withIndex()) {
+        for ((index, item) in items.withIndex()) {
             val rowJson = JSONObject()
                 .put("mediaId", item.mediaId)
                 .put("uri", item.uri)
@@ -180,11 +251,13 @@ internal class PlaybackSnapshotStore(context: Context) {
 
     private fun discardAndReturnEmpty(): PlaybackSnapshot? {
         atomicFile.delete()
+        stateAtomicFile.delete()
+        lastPersistedQueueHash = null
         return null
     }
 
     private companion object {
-        const val SNAPSHOT_VERSION = 1
+        const val SNAPSHOT_VERSION = 2
         const val EXTRA_TRACK_ID = "mote_track_id"
         const val MAX_QUEUE_ITEMS = 10000
         const val MAX_URI_LENGTH = 4096

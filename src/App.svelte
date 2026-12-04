@@ -196,7 +196,9 @@
     libraryOptionsOpen = false;
   });
   let nowPlayingClosing = $state(false);
+  let nowPlayingOpening = $state(false);
   let nowPlayingCloseTimer: number | null = null;
+  let nowPlayingOpenTimer: number | null = null;
   let themeMode = $state<'dark' | 'light'>(
     typeof localStorage !== 'undefined' && localStorage.getItem('mote-theme') === 'light' ? 'light' : 'dark'
   );
@@ -215,6 +217,8 @@
   }
 
   function closeNowPlaying(immediate = false) {
+    if (nowPlayingOpenTimer !== null) { window.clearTimeout(nowPlayingOpenTimer); nowPlayingOpenTimer = null; }
+    nowPlayingOpening = false;
     if (!nowPlayingOpen) {
       nowPlayingClosing = false;
       return;
@@ -234,7 +238,7 @@
       nowPlayingClosing = false;
       nowPlayingOpen = false;
       npSwipeOffsetY = 0;
-    }, 240);
+    }, 220);
   }
   let settings = $state(false);
   let settingsPage = $state<SettingsPage | null>(null);
@@ -253,6 +257,8 @@
   let onboardingError = $state('');
   let initialScanDone = $state(typeof localStorage !== 'undefined' && localStorage.getItem('mote-initial-scan-done') === 'true');
   let autoSyncInFlight = false;
+  let lastBackgroundSyncAt = 0;
+  const textCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
 
   $effect(() => {
     if (typeof document === 'undefined') return;
@@ -399,7 +405,15 @@
         window.clearTimeout(artworkCrossfadeTimer);
         artworkCrossfadeTimer = null;
       }
-      if (currentArt && nextArt && currentArt !== nextArt && !motionReduced && !documentHidden) {
+      if (resolvedKey && resolvedKey !== playerArtworkResolvedKey) {
+        if (pendingSlideDir && performance.now() - pendingSlideAt < 1500) {
+          artTransition = pendingSlideDir;
+        } else {
+          artTransition = 'fade';
+        }
+        pendingSlideDir = null;
+      }
+      if (currentArt && nextArt && currentArt !== nextArt && !motionReduced && !documentHidden && artTransition === 'fade') {
         previousPlayerArtwork = currentArt;
         artworkCrossfadeTimer = window.setTimeout(() => {
           previousPlayerArtwork = null;
@@ -444,9 +458,9 @@
   let artSwiping = false;
   let artDragging = $state(false);
   let artDragX = $state(0);
-  let artSlideDir = $state<'next' | 'prev' | null>(null);
-  let trackTransitionCounter = $state(0);
-  let artSlideTimer: number | null = null;
+  let pendingSlideDir: 'next' | 'prev' | null = null;
+  let pendingSlideAt = 0;
+  let artTransition = $state<'next' | 'prev' | 'fade' | 'none'>('none');
   let artLastTapAt = 0;
   let artLastTapX = 0;
   let artLastTapY = 0;
@@ -521,14 +535,7 @@
     }
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
     const goNext = rtl ? dx > 0 : dx < 0;
-    if (!motionReduced) {
-      artDragX = goNext ? -42 : 42;
-      window.setTimeout(() => {
-        artDragX = 0;
-      }, 90);
-    } else {
-      artDragX = 0;
-    }
+    artDragX = 0;
     void skipTrack(goNext);
   }
   function onArtPointerCancel(e?: PointerEvent) {
@@ -664,10 +671,10 @@
   // Derived sorted views
   const displayedAlbums = $derived.by(() => {
     const list = [...albums];
-    if (albumSort === 'artist') list.sort((a, b) => (a.artist || '').localeCompare(b.artist || ''));
+    if (albumSort === 'artist') list.sort((a, b) => textCollator.compare(a.artist || '', b.artist || ''));
     else if (albumSort === 'year') list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     else if (albumSort === 'tracks') list.sort((a, b) => b.trackCount - a.trackCount);
-    else list.sort((a, b) => a.title.localeCompare(b.title));
+    else list.sort((a, b) => textCollator.compare(a.title, b.title));
     return list;
   });
 
@@ -675,7 +682,7 @@
     const list = [...artists];
     if (artistSort === 'tracks') list.sort((a, b) => b.trackCount - a.trackCount);
     else if (artistSort === 'albums') list.sort((a, b) => b.albumCount - a.albumCount);
-    else list.sort((a, b) => a.name.localeCompare(b.name));
+    else list.sort((a, b) => textCollator.compare(a.name, b.name));
     return list;
   });
 
@@ -683,7 +690,7 @@
     const list = [...playlists];
     if (playlistSort === 'tracks') list.sort((a, b) => b.trackCount - a.trackCount);
     else if (playlistSort === 'recent') list.sort((a, b) => b.id - a.id);
-    else list.sort((a, b) => a.name.localeCompare(b.name));
+    else list.sort((a, b) => textCollator.compare(a.name, b.name));
     return list;
   });
 
@@ -1050,25 +1057,37 @@
 
   let coverParticleColors = $state<string[]>(COVERLESS_PALETTES[0].particles);
   let coverAccentStops = $state<[string, string, string]>(COVERLESS_PALETTES[0].stops);
+  const paletteCache = new Map<string, CoverlessPalette>();
 
-  const NP_PARTICLES = Array.from({ length: 18 }, (_, i) => ({
-    x: ((i * 37 + 11) % 92) + 4,
-    y: ((i * 53 + 7) % 68) + 6,
-    size: 4 + (i % 5) * 3,
-    dx: ((i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 6)),
-    dy: -(12 + (i % 5) * 6),
-    dur: 5.5 + (i % 5) * 1.4,
-    delay: -((i * 1.1) % 6),
+  const NP_PARTICLES = Array.from({ length: 6 }, (_, i) => ({
+    x: ((i * 37 + 11) % 88) + 6,
+    y: ((i * 53 + 7) % 64) + 8,
+    size: 6 + (i % 3) * 4,
+    dx: ((i % 2 === 0 ? 1 : -1) * (10 + (i % 3) * 6)),
+    dy: -(12 + (i % 3) * 6),
+    dur: 6.5 + (i % 3) * 1.4,
+    delay: -((i * 1.3) % 6),
   }));
 
   $effect(() => {
     const src = playerArtwork;
-    const seed = String(playback?.trackId ?? playback?.artworkKey ?? displayTrackTitle ?? 'mote');
+    const cacheKey = playback?.artworkKey || '';
+    const seed = String(playback?.trackId ?? cacheKey ?? displayTrackTitle ?? 'mote');
     const fallback = getCoverlessPalette(seed);
-    if (!src || typeof document === 'undefined') {
+    if (!src || typeof document === 'undefined' || documentHidden) {
       coverParticleColors = fallback.particles;
       coverAccentStops = fallback.stops;
       return;
+    }
+    if (cacheKey) {
+      const cached = paletteCache.get(cacheKey);
+      if (cached) {
+        paletteCache.delete(cacheKey);
+        paletteCache.set(cacheKey, cached);
+        coverParticleColors = cached.particles;
+        coverAccentStops = cached.stops;
+        return;
+      }
     }
     let cancelled = false;
     const img = new Image();
@@ -1106,7 +1125,8 @@
             }
           }
         }
-        coverParticleColors = particleSamples.length >= 2 ? particleSamples : fallback.particles;
+        const nextParticles = particleSamples.length >= 2 ? particleSamples : fallback.particles;
+        let nextStops: [string, string, string];
         if (vibrantStops.length >= 3) {
           vibrantStops.sort((a, b) => b.score - a.score);
           const unique: string[] = [];
@@ -1115,18 +1135,28 @@
             if (unique.length === 3) break;
           }
           if (unique.length === 3) {
-            coverAccentStops = [unique[0], unique[1], unique[2]];
+            nextStops = [unique[0], unique[1], unique[2]];
           } else if (unique.length === 2) {
-            coverAccentStops = [unique[0], unique[1], unique[0]];
+            nextStops = [unique[0], unique[1], unique[0]];
           } else {
-            coverAccentStops = fallback.stops;
+            nextStops = fallback.stops;
           }
         } else if (vibrantStops.length === 2) {
-          coverAccentStops = [vibrantStops[0].color, vibrantStops[1].color, vibrantStops[0].color];
+          nextStops = [vibrantStops[0].color, vibrantStops[1].color, vibrantStops[0].color];
         } else if (vibrantStops.length === 1) {
-          coverAccentStops = [vibrantStops[0].color, fallback.stops[1], vibrantStops[0].color];
+          nextStops = [vibrantStops[0].color, fallback.stops[1], vibrantStops[0].color];
         } else {
-          coverAccentStops = fallback.stops;
+          nextStops = fallback.stops;
+        }
+        coverParticleColors = nextParticles;
+        coverAccentStops = nextStops;
+        if (cacheKey) {
+          paletteCache.set(cacheKey, { stops: nextStops, particles: nextParticles });
+          while (paletteCache.size > 32) {
+            const oldest = paletteCache.keys().next().value;
+            if (oldest !== undefined) paletteCache.delete(oldest);
+            else break;
+          }
         }
       } catch {
         coverParticleColors = fallback.particles;
@@ -1424,8 +1454,6 @@
       selectedPlaylist = null;
       coverPickerOpen = false;
       void loadRecentlyPlayed();
-    } else if (tab === 'Search') {
-      void tick().then(() => searchInput?.focus({ preventScroll: true }));
     }
     triggerTabEntrance();
     contentElement?.scrollTo({ top: 0, behavior: 'auto' });
@@ -1443,22 +1471,31 @@
 
   async function expandMiniPlayer(refs?: MiniPlayerRefs) {
     if (!playback?.hasTrack) return;
+    if (nowPlayingCloseTimer !== null) { window.clearTimeout(nowPlayingCloseTimer); nowPlayingCloseTimer = null; }
+    if (nowPlayingOpenTimer !== null) { window.clearTimeout(nowPlayingOpenTimer); nowPlayingOpenTimer = null; }
+    nowPlayingClosing = false;
+    npSwipeOffsetY = 0;
+    pendingSlideDir = null;
+    artTransition = 'none';
     const artRect = refs?.artEl?.getBoundingClientRect() ?? null;
     const artRadius = refs?.artEl ? getComputedStyle(refs.artEl).borderRadius : '12px';
-    const labelRect = refs?.labelEl?.getBoundingClientRect() ?? null;
     const playRect = refs?.playEl?.getBoundingClientRect() ?? null;
     const playRadius = refs?.playEl ? getComputedStyle(refs.playEl).borderRadius : '50%';
 
     settings = false;
     nowPlayingOpen = true;
+    nowPlayingOpening = !motionReduced && !documentHidden;
+    if (nowPlayingOpening) {
+      nowPlayingOpenTimer = window.setTimeout(() => {
+        nowPlayingOpening = false;
+        nowPlayingOpenTimer = null;
+      }, 240);
+    }
     await tick();
 
     if (motionReduced || documentHidden) return;
     if (artRect && nowPlayingArtEl) {
       animateSharedRect(artRect, nowPlayingArtEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: artRadius });
-    }
-    if (labelRect && nowPlayingMetaEl) {
-      animateSharedRect(labelRect, nowPlayingMetaEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: '8px' });
     }
     if (playRect && nowPlayingPlayEl) {
       animateSharedRect(playRect, nowPlayingPlayEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: playRadius });
@@ -1749,9 +1786,12 @@
     } catch {}
   }
 
-  async function runBackgroundStorageSync() {
+  async function runBackgroundStorageSync(force = false) {
     if (!nativeAudioAvailable || !initialScanDone || scanning || autoSyncInFlight || removingFolderSourceId !== null || documentHidden) return;
+    const now = Date.now();
+    if (!force && lastBackgroundSyncAt > 0 && now - lastBackgroundSyncAt < 120_000) return;
     autoSyncInFlight = true;
+    lastBackgroundSyncAt = now;
     try {
       const [mediaCount] = await Promise.all([
         autoSyncLibrary().catch(() => null),
@@ -2062,13 +2102,10 @@
   async function skipTrack(next: boolean) {
     triggerHaptic(10);
     if (!motionReduced) {
-      artSlideDir = next ? 'next' : 'prev';
-      trackTransitionCounter += 1;
-      if (artSlideTimer !== null) window.clearTimeout(artSlideTimer);
-      artSlideTimer = window.setTimeout(() => {
-        artSlideDir = null;
-        artSlideTimer = null;
-      }, 380);
+      pendingSlideDir = next ? 'next' : 'prev';
+      pendingSlideAt = performance.now();
+    } else {
+      pendingSlideDir = null;
     }
     if (!nativeAudioAvailable) {
       if (!previewAudio || previewQueueIndex < 0 || !previewQueue.length) return;
@@ -3246,23 +3283,35 @@
     void loadAudioLabPreference();
     void loadPlaylistCoverPreferences();
     void syncFolderGrants().catch(() => {});
-    void loadSongs().then(() => runBackgroundStorageSync());
+    void loadSongs().then(() => runBackgroundStorageSync(true));
     void loadRecentlyPlayed();
     void getAlbums().then(res => { albums = res; moreAlbums = res.length === 100; }).catch(() => {});
     void loadStats();
     void refreshPlaylists().catch(() => {});
     void syncPlaybackHistory().catch(() => {}).then(() => refreshPlayback(true));
 
-    const pollPlayback = window.setInterval(() => void refreshPlayback(), 1000);
+    let playbackPollTimer: number | null = null;
+    const schedulePlaybackPoll = () => {
+      const delayMs = playback === null || playback.playing ? 1000 : 5000;
+      playbackPollTimer = window.setTimeout(() => {
+        void refreshPlayback().finally(() => {
+          if (playbackPollTimer !== null) schedulePlaybackPoll();
+        });
+      }, delayMs);
+    };
+    schedulePlaybackPoll();
+
     const pollHistory = window.setInterval(() => {
-      if (!documentHidden) {
+      if (!documentHidden && playback?.playing) {
         void syncPlaybackHistory().catch(() => {});
-        void runBackgroundStorageSync();
       }
-    }, 15000);
+    }, 30000);
 
     return () => {
-      window.clearInterval(pollPlayback);
+      if (playbackPollTimer !== null) {
+        window.clearTimeout(playbackPollTimer);
+        playbackPollTimer = null;
+      }
       window.clearInterval(pollHistory);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -3305,7 +3354,7 @@
     { value: 'recent', label: 'newest' },
   ];
 
-  const hasMiniPlayer = $derived(!nowPlayingOpen && !settings && !!playback?.hasTrack);
+  const hasMiniPlayer = $derived((!nowPlayingOpen || nowPlayingClosing) && !settings && !!playback?.hasTrack);
   const timeOfDayLabel = $derived.by(() => {
     const h = new Date().getHours();
     return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -3683,7 +3732,7 @@
 
     {:else if tab === 'Home'}
       {@const heroTrackCount = libraryStatsData?.trackCount ?? songs.length}
-      {@const heroFavoritesCount = songs.filter(s => s.favorite).length}
+      {@const heroFavoritesCount = libraryStatsData?.favoriteCount ?? songs.filter(s => s.favorite).length}
       {@const heroProgress = playback?.hasTrack && playback.durationMs > 0
         ? Math.min(0.96, Math.max(0.04, playback.positionMs / playback.durationMs))
         : 0.42}
@@ -3741,13 +3790,6 @@
                 <stop offset="0%" stop-color="#E8B949" stop-opacity="0.34" />
                 <stop offset="100%" stop-color="#E8B949" stop-opacity="0" />
               </linearGradient>
-              <filter id="moteGoldGlow" x="-40%" y="-40%" width="180%" height="180%">
-                <feGaussianBlur stdDeviation="3" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
             </defs>
             <path d="M 6 64 Q 140 -40 274 64" stroke={themeMode === 'light' ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)'} stroke-width="1" />
             <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteGoldArcFill)" />
@@ -3757,7 +3799,8 @@
             <circle cx={arcStartX} cy={arcBaseY} r="2.8" fill={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
             <circle cx={arcEndX} cy={arcBaseY} r="2.8" fill={themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
             <circle cx={dotX} cy={arcBaseY} r="2.6" fill="#F4C95D" />
-            <circle cx={dotX} cy={dotY} r="4.2" fill="#F4C95D" filter="url(#moteGoldGlow)" />
+            <circle cx={dotX} cy={dotY} r="8" fill="rgba(244, 201, 93, 0.25)" />
+            <circle cx={dotX} cy={dotY} r="4.2" fill="#F4C95D" />
           </svg>
 
           <div class="atmos-metrics-3col">
@@ -3806,8 +3849,8 @@
           </button>
         {/if}
 
-        {#if hasMiniPlayer || continueListeningTrack || playback?.hasTrack}
-          {#if hasMiniPlayer}
+        {#if playback?.hasTrack || continueListeningTrack}
+          {#if playback?.hasTrack}
             <!-- C. Entry Points Frosted Glass Panel (Bottom of Right Reference Screen) -->
             <section class="entry-points-panel" aria-label="Quick actions">
               <div class="entry-points-head">
@@ -5093,7 +5136,7 @@
         </button>
       {/if}
     </div>
-  {:else if (hasMiniPlayer && playback) || (!settings && !nowPlayingOpen)}
+  {:else if (hasMiniPlayer && playback) || (!settings && (!nowPlayingOpen || nowPlayingClosing))}
     <div class="bottom-dock">
       {#if hasMiniPlayer && playback}
         <MiniPlayer
@@ -5109,7 +5152,7 @@
         />
       {/if}
 
-      {#if !settings && !nowPlayingOpen}
+      {#if !settings && (!nowPlayingOpen || nowPlayingClosing)}
         <BottomNavigation activeTab={tab} onSelect={switchTab} />
       {/if}
     </div>
@@ -5129,9 +5172,11 @@
 
 <!-- SEPARATE FULL-SCREEN DESTINATION: NOW PLAYING -->
 {#if nowPlayingOpen && playback?.hasTrack}
-  {@const trackKey = `${playback.trackId ?? ''}-${playback.artworkKey ?? ''}-${displayTrackTitle}-${trackTransitionCounter}`}
+  {@const metaKey = `${playback.trackId ?? ''}-${playback.artworkKey ?? ''}-${displayTrackTitle}`}
+  {@const artKey = playerArtworkResolvedKey || playback.artworkKey || String(playback.trackId ?? '')}
   <div
     class="now-playing-screen"
+    class:opening={nowPlayingOpening}
     class:swiping={npSwiping}
     class:closing={nowPlayingClosing}
     bind:this={nowPlayingScreenEl}
@@ -5139,8 +5184,10 @@
     aria-modal="true"
     aria-label="Now Playing"
     tabindex="-1"
-    style:transform={npSwipeOffsetY > 0 ? `translateY(${npSwipeOffsetY}px)` : undefined}
-    style:opacity={npSwipeOffsetY > 0 ? Math.max(0.65, 1 - npSwipeOffsetY / 380) : undefined}
+    style:transform={nowPlayingClosing
+      ? `translate3d(0, ${Math.max(48, npSwipeOffsetY + 64)}px, 0)`
+      : (npSwipeOffsetY > 0 ? `translate3d(0, ${npSwipeOffsetY}px, 0)` : undefined)}
+    style:opacity={nowPlayingClosing ? 0 : undefined}
     style:--cover-accent-1={coverAccentStops[0]}
     style:--cover-accent-2={coverAccentStops[1]}
     style:--cover-accent-3={coverAccentStops[2]}
@@ -5224,19 +5271,19 @@
         onpointerup={onArtPointerUp}
         onpointercancel={onArtPointerCancel}
       >
-        {#key trackKey}
+        {#key artKey}
           <div
             class="player-art-stage"
-            class:track-glide-next={!motionReduced && artSlideDir === 'next'}
-            class:track-glide-prev={!motionReduced && artSlideDir === 'prev'}
+            class:track-glide-next={!motionReduced && artTransition === 'next'}
+            class:track-glide-prev={!motionReduced && artTransition === 'prev'}
+            class:artwork-crossfade-in={!motionReduced && artTransition === 'fade'}
           >
             {#if playerArtwork}
-              {#if previousPlayerArtwork}
+              {#if previousPlayerArtwork && artTransition === 'fade'}
                 <img class="player-art-crossfade-prev" src={previousPlayerArtwork} alt="" />
               {/if}
               <img
                 class="player-art-image art-image"
-                class:artwork-crossfade-in={!motionReduced && !artSlideDir}
                 src={playerArtwork}
                 alt={displayTrackTitle}
               />
@@ -5261,11 +5308,11 @@
       <div class="player-glass-deck">
         <div class="now-playing-meta-bar" bind:this={nowPlayingMetaEl}>
           <span aria-hidden="true"></span>
-          {#key trackKey}
+          {#key metaKey}
             <div
               class="player-meta"
-              class:track-glide-next={!motionReduced && artSlideDir === 'next'}
-              class:track-glide-prev={!motionReduced && artSlideDir === 'prev'}
+              class:track-glide-next={!motionReduced && artTransition === 'next'}
+              class:track-glide-prev={!motionReduced && artTransition === 'prev'}
             >
               <h1 dir="auto">{displayTrackTitle}</h1>
               <p dir="auto">{displayTrackArtist}</p>

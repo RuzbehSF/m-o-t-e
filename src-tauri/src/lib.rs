@@ -15,6 +15,7 @@ mod audio {
 
     pub struct Audio(pub PluginHandle<Wry>);
     pub struct PlaybackHistorySyncLock(tauri::async_runtime::Mutex<()>);
+    pub struct LibraryDbState(std::sync::Arc<std::sync::Mutex<Option<LibraryDb>>>);
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct SeekArgs {
@@ -228,7 +229,6 @@ mod audio {
         history_sync: State<'_, PlaybackHistorySyncLock>,
     ) -> Result<u32, String> {
         let _sync_guard = history_sync.0.lock().await;
-        let path = database_path(&app)?;
         let result: HistoryEventsResult = audio
             .0
             .run_mobile_plugin_async("playbackHistoryEvents", ())
@@ -239,14 +239,11 @@ mod audio {
             0
         } else {
             let ids = events.iter().map(|event| event.id.clone()).collect();
-            let db_path = path.clone();
-            let imported = tauri::async_runtime::spawn_blocking(move || {
-                open_database(&db_path)?
-                    .record_playback_events(&events)
+            let imported = with_db(&app, move |db| {
+                db.record_playback_events(&events)
                     .map_err(|e| e.to_string())
             })
-            .await
-            .map_err(|e| e.to_string())??;
+            .await?;
             audio
                 .0
                 .run_mobile_plugin_async::<()>("acknowledgePlaybackHistory", HistoryAckArgs { ids })
@@ -265,13 +262,11 @@ mod audio {
             0
         } else {
             let session_ids = session_events.iter().map(|event| event.id.clone()).collect();
-            let imported = tauri::async_runtime::spawn_blocking(move || {
-                open_database(&path)?
-                    .record_native_listening_sessions(&session_events)
+            let imported = with_db(&app, move |db| {
+                db.record_native_listening_sessions(&session_events)
                     .map_err(|e| e.to_string())
             })
-            .await
-            .map_err(|e| e.to_string())??;
+            .await?;
             audio
                 .0
                 .run_mobile_plugin_async::<()>(
@@ -293,47 +288,34 @@ mod audio {
         if offset > 1_000_000 {
             return Err("Invalid playback history offset.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .recently_played_tracks(100, offset)
+        with_db(&app, move |db| {
+            db.recently_played_tracks(100, offset)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn library_stats(app: AppHandle) -> Result<LibraryStats, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .library_stats()
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.library_stats().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
     pub async fn library_health(app: AppHandle) -> Result<LibraryHealthReport, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?.library_health().map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.library_health().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
     pub async fn user_preference(app: AppHandle, key: String) -> Result<Option<String>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .user_preference(&key)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.user_preference(&key).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
@@ -342,14 +324,10 @@ mod audio {
         key: String,
         value: String,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .set_user_preference(&key, &value)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.set_user_preference(&key, &value).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
@@ -364,31 +342,30 @@ mod audio {
         local_hour: i64,
         source_context: Option<String>,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .record_listening_session(
-                    &session_id,
-                    track_id,
-                    started_at,
-                    duration_ms,
-                    completed,
-                    skipped,
-                    local_hour,
-                    source_context.as_deref(),
-                )
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.record_listening_session(
+                &session_id,
+                track_id,
+                started_at,
+                duration_ms,
+                completed,
+                skipped,
+                local_hour,
+                source_context.as_deref(),
+            )
+            .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[derive(Deserialize)]
     struct ArtworkResult {
         data: Option<String>,
     }
     #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
     struct ArtworkArgs {
         uri: String,
+        max_size: Option<u32>,
     }
     #[tauri::command]
     pub async fn current_artwork(audio: State<'_, Audio>) -> Result<Option<String>, String> {
@@ -404,19 +381,16 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
         id: i64,
+        max_size: Option<u32>,
     ) -> Result<Option<String>, String> {
-        let path = database_path(&app)?;
-        let track = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .track_for_playback(id)
-                .map_err(|e| e.to_string())
+        let track = with_db(&app, move |db| {
+            db.track_for_playback(id).map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         let Some(track) = track else { return Ok(None) };
         let result: ArtworkResult = audio
             .0
-            .run_mobile_plugin_async("artwork", ArtworkArgs { uri: track.uri })
+            .run_mobile_plugin_async("artwork", ArtworkArgs { uri: track.uri, max_size })
             .await
             .map_err(|e| e.to_string())?;
         Ok(result.data)
@@ -566,12 +540,30 @@ mod audio {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         LibraryDb::open(path).map_err(|e| e.to_string())
     }
+    async fn with_db<T: Send + 'static>(
+        app: &AppHandle,
+        f: impl FnOnce(&mut LibraryDb) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let path = database_path(app)?;
+        let state = app.state::<LibraryDbState>().0.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut guard = state
+                .lock()
+                .map_err(|_| "Library database lock poisoned".to_string())?;
+            if guard.is_none() {
+                *guard = Some(open_database(&path)?);
+            }
+            let db = guard.as_mut().expect("database initialized above");
+            f(db)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
 
     async fn folder_grant_sources(
-        path: PathBuf,
+        app: &AppHandle,
     ) -> Result<(Vec<String>, Vec<InactiveFolderSourceTracks>), String> {
-        tauri::async_runtime::spawn_blocking(move || {
-            let db = open_database(&path)?;
+        with_db(app, move |db| {
             let active_uris = db
                 .active_folder_source_uris()
                 .map_err(|error| error.to_string())?;
@@ -581,7 +573,6 @@ mod audio {
             Ok((active_uris, inactive_sources))
         })
         .await
-        .map_err(|error| error.to_string())?
     }
 
     async fn request_folder_grant_reconciliation(
@@ -615,15 +606,10 @@ mod audio {
     }
     #[tauri::command]
     pub async fn auto_sync_library(app: AppHandle, audio: State<'_, Audio>) -> Result<Option<u64>, String> {
-        let path = database_path(&app)?;
-        let state_path = path.clone();
-        let states = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&state_path)?
-                .media_store_scan_states()
-                .map_err(|e| e.to_string())
+        let states = with_db(&app, move |db| {
+            db.media_store_scan_states().map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         let scan: AutoScanResult = audio
             .0
             .run_mobile_plugin_async("scanLibraryIfPermitted", ScanRequest { states })
@@ -632,39 +618,30 @@ mod audio {
         if !scan.permitted {
             return Ok(None);
         }
-        let count = tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        let count = with_db(&app, move |db| {
             db.apply_media_store_scans(&scan.volumes)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         Ok(Some(count))
     }
 
     #[tauri::command]
     pub async fn scan_library(app: AppHandle, audio: State<'_, Audio>) -> Result<u64, String> {
-        let path = database_path(&app)?;
-        let state_path = path.clone();
-        let states = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&state_path)?
-                .media_store_scan_states()
-                .map_err(|e| e.to_string())
+        let states = with_db(&app, move |db| {
+            db.media_store_scan_states().map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         let scan: ScanResult = audio
             .0
             .run_mobile_plugin_async("scanLibrary", ScanRequest { states })
             .await
             .map_err(|e| e.to_string())?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        with_db(&app, move |db| {
             db.apply_media_store_scans(&scan.volumes)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn scan_folder(
@@ -684,7 +661,7 @@ mod audio {
             .filter(|uri| !uri.trim().is_empty() && uri.chars().count() <= 4096)
             .ok_or("The folder provider returned an invalid source")?;
         if scan.tracks.len() > 10000 {
-            if let Ok((active_uris, inactive_sources)) = folder_grant_sources(database_path(&app)?).await
+            if let Ok((active_uris, inactive_sources)) = folder_grant_sources(&app).await
             {
                 let _ = request_folder_grant_reconciliation(
                     &audio,
@@ -701,11 +678,8 @@ mod audio {
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| "Music folder".into());
         let count = scan.tracks.len() as u64;
-        let path = database_path(&app)?;
-        let scan_path = path.clone();
         let scan_source_uri = source_uri.clone();
-        let imported = tauri::async_runtime::spawn_blocking(move || -> Result<(u64, Vec<String>, Vec<InactiveFolderSourceTracks>), String> {
-            let mut db = open_database(&scan_path)?;
+        let imported = with_db(&app, move |db| {
             // SAF-selected trees retain URI access across launches; merge avoids hiding tracks
             // when a provider temporarily omits a file during enumeration.
             db.merge_scan(&scan_source_uri, &display_name, &scan.tracks)
@@ -720,7 +694,7 @@ mod audio {
         })
         .await;
         match imported {
-            Ok(Ok((imported, active_uris, inactive_sources))) => {
+            Ok((imported, active_uris, inactive_sources)) => {
                 if let Err(error) = request_folder_grant_reconciliation(
                     &audio,
                     active_uris,
@@ -733,8 +707,8 @@ mod audio {
                 }
                 Ok(Some(imported))
             }
-            Ok(Err(error)) => {
-                if let Ok((active_uris, inactive_sources)) = folder_grant_sources(path).await {
+            Err(error) => {
+                if let Ok((active_uris, inactive_sources)) = folder_grant_sources(&app).await {
                     let _ = request_folder_grant_reconciliation(
                         &audio,
                         active_uris,
@@ -745,31 +719,15 @@ mod audio {
                 }
                 Err(error)
             }
-            Err(error) => {
-                if let Ok((active_uris, inactive_sources)) = folder_grant_sources(path).await {
-                    let _ = request_folder_grant_reconciliation(
-                        &audio,
-                        active_uris,
-                        inactive_sources,
-                        Some(source_uri),
-                    )
-                    .await;
-                }
-                Err(error.to_string())
-            }
         }
     }
 
     #[tauri::command]
     pub async fn folder_sources(app: AppHandle) -> Result<Vec<LibraryFolderSource>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .folder_sources()
-                .map_err(|error| error.to_string())
+        with_db(&app, move |db| {
+            db.folder_sources().map_err(|error| error.to_string())
         })
         .await
-        .map_err(|error| error.to_string())?
     }
 
     #[tauri::command]
@@ -777,7 +735,7 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
     ) -> Result<FolderGrantCleanupResult, String> {
-        let (active_uris, inactive_sources) = folder_grant_sources(database_path(&app)?).await?;
+        let (active_uris, inactive_sources) = folder_grant_sources(&app).await?;
         request_folder_grant_reconciliation(
             &audio,
             active_uris,
@@ -793,9 +751,7 @@ mod audio {
         audio: State<'_, Audio>,
         source_id: i64,
     ) -> Result<FolderSourceRemovalResult, String> {
-        let path = database_path(&app)?;
-        let (removed_uri, active_uris, inactive_sources) = tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        let (removed_uri, active_uris, inactive_sources) = with_db(&app, move |db| {
             let removed_uri = db
                 .remove_folder_source(source_id)
                 .map_err(|error| error.to_string())?;
@@ -805,10 +761,9 @@ mod audio {
             let inactive_sources = db
                 .inactive_folder_source_tracks()
                 .map_err(|error| error.to_string())?;
-            Ok::<_, String>((removed_uri, active_uris, inactive_sources))
+            Ok((removed_uri, active_uris, inactive_sources))
         })
-        .await
-        .map_err(|error| error.to_string())??;
+        .await?;
         let Some(removed_uri) = removed_uri else {
             return Err("This folder is no longer registered in the library.".into());
         };
@@ -839,39 +794,28 @@ mod audio {
         favorites_only: bool,
         sort: TrackSort,
     ) -> Result<Vec<LibraryTrack>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .list_tracks_sorted(100, offset, favorites_only, sort)
+        with_db(&app, move |db| {
+            db.list_tracks_sorted(100, offset, favorites_only, sort)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn library_albums(app: AppHandle, offset: u32) -> Result<Vec<LibraryAlbum>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .list_albums(100, offset)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.list_albums(100, offset).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn library_artists(
         app: AppHandle,
         offset: u32,
     ) -> Result<Vec<LibraryArtist>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .list_artists(100, offset)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.list_artists(100, offset).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn album_tracks(
@@ -883,14 +827,11 @@ mod audio {
         if album.trim().is_empty() || album.chars().count() > 512 || artist.as_ref().is_some_and(|value| value.chars().count() > 512) {
             return Err("This album identity is invalid.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .album_tracks(&album, artist.as_deref(), 200, offset)
+        with_db(&app, move |db| {
+            db.album_tracks(&album, artist.as_deref(), 200, offset)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn artist_tracks(
@@ -898,14 +839,11 @@ mod audio {
         artist: String,
         offset: u32,
     ) -> Result<Vec<LibraryTrack>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .artist_tracks(&artist, 200, offset)
+        with_db(&app, move |db| {
+            db.artist_tracks(&artist, 200, offset)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn search_library(
@@ -917,14 +855,11 @@ mod audio {
         if query.chars().count() > 256 || offset > 1_000_000 {
             return Err("Invalid library search request.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_library(&query, offset, include_collections)
+        with_db(&app, move |db| {
+            db.search_library(&query, offset, include_collections)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn search_tracks(
@@ -935,28 +870,21 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_tracks(&query, 50, offset)
+        with_db(&app, move |db| {
+            db.search_tracks(&query, 50, offset)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn search_albums(app: AppHandle, query: String) -> Result<Vec<LibraryAlbum>, String> {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_albums(&query, 12)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.search_albums(&query, 12).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn search_artists(
@@ -966,39 +894,27 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_artists(&query, 12)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.search_artists(&query, 12).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn search_playlists(app: AppHandle, query: String) -> Result<Vec<Playlist>, String> {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_playlists(&query, 12)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.search_playlists(&query, 12).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn set_favorite(app: AppHandle, id: i64, favorite: bool) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .set_favorite(id, favorite)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.set_favorite(id, favorite).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn play_library_track(
@@ -1006,14 +922,10 @@ mod audio {
         audio: State<'_, Audio>,
         id: i64,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let track = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .track_for_playback(id)
-                .map_err(|e| e.to_string())
+        let track = with_db(&app, move |db| {
+            db.track_for_playback(id).map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("This song is no longer available")?;
         audio
             .0
@@ -1034,14 +946,11 @@ mod audio {
         if track_ids.iter().any(|id| *id <= 0) {
             return Err("Invalid song in playback queue.".into());
         }
-        let path = database_path(&app)?;
-        let (tracks, start_index) = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .available_playback_queue_for_ids(&track_ids, start_index)
+        let (tracks, start_index) = with_db(&app, move |db| {
+            db.available_playback_queue_for_ids(&track_ids, start_index)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("The selected song is no longer available")?;
         audio
             .0
@@ -1063,14 +972,11 @@ mod audio {
         favorites_only: bool,
         start_track_id: Option<i64>,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let Some((tracks, start_index)) = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .sorted_playback_queue(sort, favorites_only, start_track_id)
+        let Some((tracks, start_index)) = with_db(&app, move |db| {
+            db.sorted_playback_queue(sort, favorites_only, start_track_id)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         else {
             return Err(if start_track_id.is_some() {
                 "This song is no longer available."
@@ -1101,14 +1007,11 @@ mod audio {
         query: String,
         start_track_id: i64,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let queue = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .search_playback_queue(&query, start_track_id)
+        let queue = with_db(&app, move |db| {
+            db.search_playback_queue(&query, start_track_id)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("This search result is no longer available")?;
         let (tracks, start_index) = queue;
         if tracks.is_empty() || tracks.len() > 10000 {
@@ -1134,14 +1037,10 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let tracks = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .shuffled_playback_queue()
-                .map_err(|e| e.to_string())
+        let tracks = with_db(&app, move |db| {
+            db.shuffled_playback_queue().map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         if tracks.is_empty() {
             return Err("Your library has no available songs to shuffle.".into());
         }
@@ -1179,9 +1078,7 @@ mod audio {
         if track_ids.iter().any(|&id| id <= 0) {
             return Err("Invalid song in queue tracks.".into());
         }
-        let path = database_path(&app)?;
-        let tracks = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<ScannedTrack>, String> {
-            let db = open_database(&path)?;
+        let tracks = with_db(&app, move |db| {
             if let Some((tracks, _)) = db
                 .available_playback_queue_for_ids(&track_ids, 0)
                 .map_err(|e| e.to_string())?
@@ -1208,8 +1105,7 @@ mod audio {
                 None => Ok(Vec::new()),
             }
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         if tracks.is_empty() {
             return Err("None of the selected songs are available.".into());
         }
@@ -1229,14 +1125,10 @@ mod audio {
         id: i64,
         play_next: bool,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let track = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .track_for_playback(id)
-                .map_err(|e| e.to_string())
+        let track = with_db(&app, move |db| {
+            db.track_for_playback(id).map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("This song is no longer available")?;
         audio
             .0
@@ -1253,14 +1145,10 @@ mod audio {
     }
     #[tauri::command]
     pub async fn playlists(app: AppHandle) -> Result<Vec<Playlist>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .list_playlists()
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.list_playlists().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn playlist_items(
@@ -1272,67 +1160,49 @@ mod audio {
         if offset > 1_000_000 || limit == 0 || limit > 100 {
             return Err("Invalid playlist page.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .list_playlist_items(playlist_id, limit, offset)
+        with_db(&app, move |db| {
+            db.list_playlist_items(playlist_id, limit, offset)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn random_playlist_item(
         app: AppHandle,
         playlist_id: i64,
     ) -> Result<Option<i64>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .random_available_playlist_item(playlist_id)
+        with_db(&app, move |db| {
+            db.random_available_playlist_item(playlist_id)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn create_playlist(app: AppHandle, name: String) -> Result<i64, String> {
         if name.trim().is_empty() || name.chars().count() > 120 {
             return Err("Enter a name of up to 120 characters.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .create_playlist(&name)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.create_playlist(&name).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn rename_playlist(app: AppHandle, id: i64, name: String) -> Result<(), String> {
         if name.trim().is_empty() || name.chars().count() > 120 {
             return Err("Enter a name of up to 120 characters.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .rename_playlist(id, &name)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.rename_playlist(id, &name).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn delete_playlist(app: AppHandle, id: i64) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .delete_playlist(id)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.delete_playlist(id).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn add_playlist_track(
@@ -1340,14 +1210,11 @@ mod audio {
         playlist_id: i64,
         track_id: i64,
     ) -> Result<i64, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .append_playlist_track(playlist_id, track_id)
+        with_db(&app, move |db| {
+            db.append_playlist_track(playlist_id, track_id)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn add_playlist_tracks(
@@ -1361,14 +1228,11 @@ mod audio {
         if track_ids.iter().any(|&id| id <= 0) {
             return Err("Invalid song in playlist tracks.".into());
         }
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .append_playlist_tracks(playlist_id, &track_ids)
+        with_db(&app, move |db| {
+            db.append_playlist_tracks(playlist_id, &track_ids)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn move_playlist_item(
@@ -1377,14 +1241,11 @@ mod audio {
         item_id: i64,
         down: bool,
     ) -> Result<bool, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .move_playlist_item(playlist_id, item_id, down)
+        with_db(&app, move |db| {
+            db.move_playlist_item(playlist_id, item_id, down)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn remove_playlist_item(
@@ -1392,28 +1253,21 @@ mod audio {
         playlist_id: i64,
         item_id: i64,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .remove_playlist_item(playlist_id, item_id)
+        with_db(&app, move |db| {
+            db.remove_playlist_item(playlist_id, item_id)
                 .map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn track_details(
         app: AppHandle,
         id: i64,
     ) -> Result<Option<TrackDetails>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .track_details(id)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.track_details(id).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
@@ -1423,14 +1277,11 @@ mod audio {
         id: i64,
         metadata: TrackMetadataUpdate,
     ) -> Result<TrackDetails, String> {
-        let path = database_path(&app)?;
-        let details = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .update_track_metadata(id, &metadata)
+        let details = with_db(&app, move |db| {
+            db.update_track_metadata(id, &metadata)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         let _ = audio
             .0
             .run_mobile_plugin_async::<()>(
@@ -1466,15 +1317,10 @@ mod audio {
         audio: State<'_, Audio>,
         id: i64,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let lookup_path = path.clone();
-        let details = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&lookup_path)?
-                .track_details(id)
-                .map_err(|e| e.to_string())
+        let details = with_db(&app, move |db| {
+            db.track_details(id).map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("This song is no longer in the library.")?;
         if !details.uri.starts_with("content://") {
             return Err("Only device content audio files can be deleted.".into());
@@ -1490,52 +1336,38 @@ mod audio {
         if !result.deleted {
             return Err("Could not delete audio file from device storage.".into());
         }
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .delete_track(id)
-                .map_err(|e| e.to_string())?;
+        with_db(&app, move |db| {
+            db.delete_track(id).map_err(|e| e.to_string())?;
             Ok(())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn track_details_by_uri(
         app: AppHandle,
         uri: String,
     ) -> Result<Option<TrackDetails>, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .track_details_by_uri(&uri)
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.track_details_by_uri(&uri).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn export_user_data(app: AppHandle) -> Result<UserDataBackup, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .export_user_data()
-                .map_err(|e| e.to_string())
+        with_db(&app, move |db| {
+            db.export_user_data().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn import_user_data(
         app: AppHandle,
         backup: UserDataBackup,
     ) -> Result<ImportSummary, String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        with_db(&app, move |db| {
             db.import_user_data(&backup).map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn clear_playback_history(
@@ -1549,23 +1381,17 @@ mod audio {
             .run_mobile_plugin_async::<()>("clearPlaybackHistory", ())
             .await
             .map_err(|e| e.to_string())?;
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        with_db(&app, move |db| {
             db.clear_playback_history().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[tauri::command]
     pub async fn rebuild_library_index(app: AppHandle) -> Result<(), String> {
-        let path = database_path(&app)?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        with_db(&app, move |db| {
             db.rebuild_library_index().map_err(|e| e.to_string())
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[derive(Serialize)]
     struct RescanFoldersRequest {
@@ -1588,15 +1414,10 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
     ) -> Result<u64, String> {
-        let path = database_path(&app)?;
-        let active_path = path.clone();
-        let active_uris = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&active_path)?
-                .active_folder_source_uris()
-                .map_err(|e| e.to_string())
+        let active_uris = with_db(&app, move |db| {
+            db.active_folder_source_uris().map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         if active_uris.is_empty() {
             return Ok(0);
         }
@@ -1608,8 +1429,7 @@ mod audio {
             )
             .await
             .map_err(|e| e.to_string())?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut db = open_database(&path)?;
+        with_db(&app, move |db| {
             let mut total = 0u64;
             for folder in scan.folders {
                 if folder.source_uri.trim().is_empty() || folder.source_uri.chars().count() > 4096 {
@@ -1630,7 +1450,6 @@ mod audio {
             Ok(total)
         })
         .await
-        .map_err(|e| e.to_string())?
     }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
@@ -1645,14 +1464,11 @@ mod audio {
         playlist_id: i64,
         start_item_id: Option<i64>,
     ) -> Result<(), String> {
-        let path = database_path(&app)?;
-        let (tracks, unavailable, start_index) = tauri::async_runtime::spawn_blocking(move || {
-            open_database(&path)?
-                .playlist_queue(playlist_id, start_item_id)
+        let (tracks, unavailable, start_index) = with_db(&app, move |db| {
+            db.playlist_queue(playlist_id, start_item_id)
                 .map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await?;
         if tracks.is_empty() {
             return Err(if unavailable > 0 {
                 "This playlist has no available songs."
@@ -1696,17 +1512,14 @@ mod audio {
         {
             return Err("This collection name is invalid.".into());
         }
-        let path = database_path(&app)?;
-        let queued = tauri::async_runtime::spawn_blocking(move || {
-            let db = open_database(&path)?;
+        let queued = with_db(&app, move |db| {
             let result = match kind {
                 CollectionKind::Album => db.album_queue(&title, album_artist.as_deref(), start_track_id),
                 CollectionKind::Artist => db.artist_queue(&title, start_track_id),
             };
             result.map_err(|e| e.to_string())
         })
-        .await
-        .map_err(|e| e.to_string())??
+        .await?
         .ok_or("This song is no longer available in this collection")?;
         let (tracks, start_index) = queued;
         if tracks.is_empty() || tracks.len() > 10000 {
@@ -1752,6 +1565,7 @@ mod audio {
                     api.register_android_plugin("app.mote.player", "AudioPlugin")?,
                 ));
                 app.manage(PlaybackHistorySyncLock(tauri::async_runtime::Mutex::new(())));
+                app.manage(LibraryDbState(std::sync::Arc::new(std::sync::Mutex::new(None))));
                 Ok(())
             })
             .build()
