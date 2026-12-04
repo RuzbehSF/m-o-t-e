@@ -48,14 +48,13 @@ internal class PlaybackSnapshotStore(context: Context) {
     private fun computeQueueHash(items: List<StoredTrack>): String {
         var hash = -3750763034362895579L // FNV-1a 64-bit offset basis
         for (item in items) {
-            for (ch in item.uri) {
-                hash = (hash xor ch.code.toLong()) * 1099511628211L
+            for (field in arrayOf(item.uri, item.title, item.artist, item.album)) {
+                for (ch in field) {
+                    hash = (hash xor ch.code.toLong()) * 1099511628211L
+                }
+                hash = (hash xor 0x1FL) * 1099511628211L
             }
-            hash = (hash xor 0x1FL) * 1099511628211L
-            for (ch in item.title) {
-                hash = (hash xor ch.code.toLong()) * 1099511628211L
-            }
-            hash = (hash xor 0x1EL) * 1099511628211L
+            hash = (hash xor (item.trackId ?: 0L)) * 1099511628211L
         }
         return java.lang.Long.toUnsignedString(hash, 16) + ":" + items.size
     }
@@ -102,7 +101,7 @@ internal class PlaybackSnapshotStore(context: Context) {
             }
 
             val queueHash = root.optString("queueHash").takeIf { it.isNotBlank() } ?: computeQueueHash(storedTracks)
-            lastPersistedQueueHash = queueHash
+            lastPersistedQueueHash = if (version == SNAPSHOT_VERSION) queueHash else null
 
             var stateSource = root
             if (version == SNAPSHOT_VERSION && stateBaseFile.isFile && stateBaseFile.length() in 1..4096) {
