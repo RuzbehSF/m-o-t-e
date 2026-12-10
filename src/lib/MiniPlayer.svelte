@@ -118,9 +118,9 @@
     onExpand({ artEl, labelEl, playEl });
   }
 
-  const progressPercent = $derived(
+  const progressRatio = $derived(
     playback.durationMs > 0
-      ? Math.min(100, Math.max(0, (playback.positionMs / playback.durationMs) * 100))
+      ? Math.min(1, Math.max(0, playback.positionMs / playback.durationMs))
       : 0
   );
 </script>
@@ -142,7 +142,7 @@
     <span class="mini-top-progress" aria-hidden="true">
       <span
         class="mini-top-progress-fill"
-        style:width={`${progressPercent}%`}
+        style:transform={`scaleX(${progressRatio})`}
       ></span>
     </span>
   {/if}

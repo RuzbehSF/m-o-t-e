@@ -16,6 +16,7 @@ import androidx.annotation.RequiresApi
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.LinkedHashMap
 import android.content.ComponentName
@@ -156,9 +157,15 @@ private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "m4b", "aac", "flac", "wav", 
 class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     private data class QueueMutation(val id: Long, val expectedRevision: Long)
 
+    private sealed class ArtworkCacheEntry {
+        data class FilePath(val path: String) : ArtworkCacheEntry()
+        data object Missing : ArtworkCacheEntry()
+    }
+
     private val scanning = AtomicBoolean(false)
     private val artworkExecutor = Executors.newFixedThreadPool(4)
-    private val artworkCache = LruCache<String, String>(64)
+    private val artworkCache = LruCache<String, ArtworkCacheEntry>(384)
+    private val artworkDiskWriteCount = AtomicInteger(0)
     private val safCacheLock = Any()
     private val artworkDiskLock = Any()
     private var webView: WebView? = null
@@ -1490,13 +1497,27 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    @Command fun artworkPath(invoke: Invoke) {
+        val args = invoke.parseArgs(ArtworkArgs::class.java)
+        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 512)
+        loadArtworkPath(invoke, args.uri, clampedSize)
+    }
+    @Command fun currentArtworkPath(invoke: Invoke) = withController(invoke) { player ->
+        val uri = player.currentMediaItem?.mediaId?.takeIf { it.startsWith("content://") }
+            ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
+            ?: ""
+        loadArtworkPath(invoke, uri, 512)
+    }
     @Command fun artwork(invoke: Invoke) {
         val args = invoke.parseArgs(ArtworkArgs::class.java)
         val clampedSize = (args.maxSize ?: 512).coerceIn(96, 512)
         loadArtwork(invoke, args.uri, clampedSize)
     }
     @Command fun currentArtwork(invoke: Invoke) = withController(invoke) { player ->
-        loadArtwork(invoke, player.currentMediaItem?.mediaId ?: "", 512)
+        val uri = player.currentMediaItem?.mediaId?.takeIf { it.startsWith("content://") }
+            ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
+            ?: ""
+        loadArtwork(invoke, uri, 512)
     }
     private fun artworkCacheFile(cacheKey: String): File {
         val dir = File(activity.cacheDir, "artwork-cache")
@@ -1517,36 +1538,64 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
             if (file.delete()) totalBytes -= len
         }
     }
-    private fun loadArtwork(invoke: Invoke, uri: String, maxSize: Int = 512) {
-        if (!uri.startsWith("content://")) { invoke.resolve(JSObject().apply { put("data", null) }); return }
+    private fun evictArtworkForUri(uri: String) {
+        val prefix = "$uri|"
+        synchronized(artworkCache) {
+            for (key in artworkCache.snapshot().keys) {
+                if (key == uri || key.startsWith(prefix)) {
+                    artworkCache.remove(key)
+                }
+            }
+        }
+    }
+    private fun resolveArtworkEntry(uri: String, maxSize: Int, onResolved: (ArtworkCacheEntry) -> Unit) {
+        if (!uri.startsWith("content://")) {
+            onResolved(ArtworkCacheEntry.Missing)
+            return
+        }
         val cacheKey = "$uri|$maxSize"
-        val cached = synchronized(artworkCache) { artworkCache.get(cacheKey) }
+        val cached = synchronized(artworkCache) {
+            val entry = artworkCache.get(cacheKey)
+            if (entry is ArtworkCacheEntry.FilePath && !File(entry.path).isFile) {
+                artworkCache.remove(cacheKey)
+                null
+            } else {
+                entry
+            }
+        }
         if (cached != null) {
-            invoke.resolve(JSObject().apply { put("data", cached) })
+            onResolved(cached)
             return
         }
         try {
             artworkExecutor.execute {
-                val alreadyCached = synchronized(artworkCache) { artworkCache.get(cacheKey) }
+                val alreadyCached = synchronized(artworkCache) {
+                    val entry = artworkCache.get(cacheKey)
+                    if (entry is ArtworkCacheEntry.FilePath && !File(entry.path).isFile) {
+                        artworkCache.remove(cacheKey)
+                        null
+                    } else {
+                        entry
+                    }
+                }
                 if (alreadyCached != null) {
-                    activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", alreadyCached) }) }
+                    activity.runOnUiThread { onResolved(alreadyCached) }
                     return@execute
                 }
                 val diskFile = artworkCacheFile(cacheKey)
-                val diskBytes = synchronized(artworkDiskLock) {
+                val diskHit = synchronized(artworkDiskLock) {
                     if (diskFile.isFile && diskFile.length() > 0L) {
-                        try {
-                            diskFile.setLastModified(System.currentTimeMillis())
-                            diskFile.readBytes()
-                        } catch (_: Exception) {
-                            null
+                        val now = System.currentTimeMillis()
+                        if (now - diskFile.lastModified() > 3_600_000L) {
+                            try { diskFile.setLastModified(now) } catch (_: Exception) { }
                         }
-                    } else null
+                        true
+                    } else false
                 }
-                if (diskBytes != null) {
-                    val data = "data:image/jpeg;base64," + Base64.encodeToString(diskBytes, Base64.NO_WRAP)
-                    synchronized(artworkCache) { artworkCache.put(cacheKey, data) }
-                    activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", data) }) }
+                if (diskHit) {
+                    val entry = ArtworkCacheEntry.FilePath(diskFile.absolutePath)
+                    synchronized(artworkCache) { artworkCache.put(cacheKey, entry) }
+                    activity.runOnUiThread { onResolved(entry) }
                     return@execute
                 }
                 var retriever: MediaMetadataRetriever? = null
@@ -1554,7 +1603,7 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                     retriever = MediaMetadataRetriever()
                     retriever.setDataSource(activity, Uri.parse(uri))
                     val bytes = retriever.embeddedPicture
-                    var data: String? = null
+                    var resolved: ArtworkCacheEntry = ArtworkCacheEntry.Missing
                     if (bytes != null && bytes.size <= 8 * 1024 * 1024) {
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -1568,6 +1617,7 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                                 bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
                                 bitmap.recycle()
                                 val jpegBytes = output.toByteArray()
+                                var wroteFile = false
                                 synchronized(artworkDiskLock) {
                                     val atomic = AtomicFile(diskFile)
                                     var stream: java.io.FileOutputStream? = null
@@ -1576,27 +1626,65 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                                         stream.write(jpegBytes)
                                         atomic.finishWrite(stream)
                                         stream = null
+                                        wroteFile = true
                                     } catch (_: Exception) {
                                         if (stream != null) try { atomic.failWrite(stream) } catch (_: Exception) { }
                                     }
-                                    diskFile.parentFile?.let(::pruneArtworkDiskCacheIfNeeded)
+                                    if (wroteFile && artworkDiskWriteCount.incrementAndGet() % 16 == 0) {
+                                        diskFile.parentFile?.let(::pruneArtworkDiskCacheIfNeeded)
+                                    }
                                 }
-                                data = "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+                                if (wroteFile) {
+                                    resolved = ArtworkCacheEntry.FilePath(diskFile.absolutePath)
+                                }
                             }
                         }
                     }
-                    if (data != null) {
-                        synchronized(artworkCache) { artworkCache.put(cacheKey, data) }
-                    }
-                    activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", data) }) }
+                    synchronized(artworkCache) { artworkCache.put(cacheKey, resolved) }
+                    activity.runOnUiThread { onResolved(resolved) }
                 } catch (_: Exception) {
-                    activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", null) }) }
+                    activity.runOnUiThread { onResolved(ArtworkCacheEntry.Missing) }
                 } finally {
                     try { retriever?.release() } catch (_: Exception) { }
                 }
             }
         } catch (_: Exception) {
-            invoke.resolve(JSObject().apply { put("data", null) })
+            onResolved(ArtworkCacheEntry.Missing)
+        }
+    }
+    private fun loadArtworkPath(invoke: Invoke, uri: String, maxSize: Int = 512) {
+        resolveArtworkEntry(uri, maxSize) { entry ->
+            val result = JSObject()
+            when (entry) {
+                is ArtworkCacheEntry.FilePath -> result.put("path", entry.path)
+                ArtworkCacheEntry.Missing -> result.put("path", JSONObject.NULL)
+            }
+            invoke.resolve(result)
+        }
+    }
+    private fun loadArtwork(invoke: Invoke, uri: String, maxSize: Int = 512) {
+        resolveArtworkEntry(uri, maxSize) { entry ->
+            when (entry) {
+                ArtworkCacheEntry.Missing -> invoke.resolve(JSObject().apply { put("data", null) })
+                is ArtworkCacheEntry.FilePath -> {
+                    try {
+                        artworkExecutor.execute {
+                            val bytes = synchronized(artworkDiskLock) {
+                                try {
+                                    val file = File(entry.path)
+                                    if (file.isFile && file.length() > 0L) file.readBytes() else null
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            val data = bytes?.let { "data:image/jpeg;base64," + Base64.encodeToString(it, Base64.NO_WRAP) }
+                            activity.runOnUiThread { invoke.resolve(JSObject().apply { put("data", data) }) }
+                        }
+                    } catch (_: Exception) {
+                        invoke.resolve(JSObject().apply { put("data", null) })
+                    }
+                }
+            }
         }
     }
 
@@ -1611,10 +1699,8 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
 
         fun finishDeletionSuccess(extraUri: Uri? = null) {
             val extraStr = extraUri?.toString()
-            synchronized(artworkCache) {
-                artworkCache.remove(args.uri)
-                if (extraStr != null && extraStr != args.uri) artworkCache.remove(extraStr)
-            }
+            evictArtworkForUri(args.uri)
+            if (extraStr != null && extraStr != args.uri) evictArtworkForUri(extraStr)
             controller?.takeIf { it.isConnected }?.let { player ->
                 if (player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
                     for (idx in player.mediaItemCount - 1 downTo 0) {

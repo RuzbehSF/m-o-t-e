@@ -1,7 +1,136 @@
 pub mod library;
 
+#[cfg(any(target_os = "android", test))]
+mod artwork_protocol_support {
+    use std::collections::{HashMap, VecDeque};
+    use std::path::{Path, PathBuf};
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum ArtworkRoute {
+        Track { id: i64, size: u32 },
+        Current { key: String, size: u32 },
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum CachedArtworkLocation {
+        File(PathBuf),
+        Missing,
+    }
+
+    pub struct ArtworkLocationCache {
+        capacity: usize,
+        entries: HashMap<String, CachedArtworkLocation>,
+        order: VecDeque<String>,
+    }
+
+    impl ArtworkLocationCache {
+        pub fn new(capacity: usize) -> Self {
+            Self {
+                capacity: capacity.max(16),
+                entries: HashMap::new(),
+                order: VecDeque::new(),
+            }
+        }
+
+        pub fn get(&mut self, key: &str) -> Option<CachedArtworkLocation> {
+            let value = self.entries.get(key).cloned()?;
+            if let Some(pos) = self.order.iter().position(|k| k == key) {
+                self.order.remove(pos);
+            }
+            self.order.push_back(key.to_owned());
+            Some(value)
+        }
+
+        pub fn insert(&mut self, key: String, value: CachedArtworkLocation) {
+            if let Some(pos) = self.order.iter().position(|k| k == &key) {
+                self.order.remove(pos);
+            }
+            self.entries.insert(key.clone(), value);
+            self.order.push_back(key);
+            while self.entries.len() > self.capacity {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.entries.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        pub fn remove(&mut self, key: &str) {
+            self.entries.remove(key);
+            if let Some(pos) = self.order.iter().position(|k| k == key) {
+                self.order.remove(pos);
+            }
+        }
+
+        pub fn evict_prefix(&mut self, prefix: &str) {
+            self.entries.retain(|k, _| !k.starts_with(prefix));
+            self.order.retain(|k| !k.starts_with(prefix));
+        }
+
+        pub fn clear(&mut self) {
+            self.entries.clear();
+            self.order.clear();
+        }
+    }
+
+    pub fn parse_artwork_route(uri: &tauri::http::Uri) -> Option<ArtworkRoute> {
+        let path = uri.path().trim_end_matches('/');
+        let query = uri.query().unwrap_or_default();
+        let mut id: Option<i64> = None;
+        let mut key: Option<&str> = None;
+        let mut size: u32 = 512;
+
+        for pair in query.split('&').filter(|segment| !segment.is_empty()) {
+            let (name, value) = match pair.split_once('=') {
+                Some((n, v)) => (n, v),
+                None => continue,
+            };
+            match name {
+                "id" => {
+                    id = value.parse::<i64>().ok().filter(|&v| v > 0);
+                }
+                "s" | "size" => {
+                    if let Ok(parsed) = value.parse::<u32>() {
+                        size = parsed.clamp(96, 512);
+                    }
+                }
+                "k" | "key" => {
+                    if !value.is_empty() && value.len() <= 4096 {
+                        key = Some(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        match path {
+            "/track" => Some(ArtworkRoute::Track { id: id?, size }),
+            "/current" => Some(ArtworkRoute::Current {
+                key: key?.to_owned(),
+                size,
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn is_valid_artwork_cache_file(cache_dir: &Path, candidate: &Path) -> bool {
+        let Ok(canon_dir) = std::fs::canonicalize(cache_dir) else {
+            return false;
+        };
+        let Ok(canon_file) = std::fs::canonicalize(candidate) else {
+            return false;
+        };
+        canon_file.starts_with(&canon_dir) && canon_file.is_file()
+    }
+}
+
 #[cfg(target_os = "android")]
 mod audio {
+    use crate::artwork_protocol_support::{
+        is_valid_artwork_cache_file, parse_artwork_route, ArtworkLocationCache, ArtworkRoute,
+        CachedArtworkLocation,
+    };
     use crate::library::{
         ImportSummary, InactiveFolderSourceTracks, LibraryAlbum, LibraryArtist, LibraryDb,
         LibraryFolderSource, LibraryHealthReport, LibrarySearchResults, LibraryStats, LibraryTrack,
@@ -11,11 +140,24 @@ mod audio {
     };
     use serde::{Deserialize, Serialize};
     use std::path::PathBuf;
-    use tauri::{plugin::PluginHandle, AppHandle, Manager, State, Wry};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
+    };
+    use tauri::{plugin::PluginHandle, AppHandle, Manager, State, UriSchemeContext, UriSchemeResponder, Wry};
 
     pub struct Audio(pub PluginHandle<Wry>);
     pub struct PlaybackHistorySyncLock(tauri::async_runtime::Mutex<()>);
-    pub struct LibraryDbState(std::sync::Arc<std::sync::Mutex<Option<LibraryDb>>>);
+    pub struct LibraryDbState {
+        writer: Arc<Mutex<Option<LibraryDb>>>,
+        readers: Arc<Mutex<Vec<LibraryDb>>>,
+        initialized: Arc<AtomicBool>,
+        db_path: OnceLock<PathBuf>,
+    }
+    pub struct ArtworkLocationCacheState {
+        cache: Arc<Mutex<ArtworkLocationCache>>,
+        cache_dir: OnceLock<PathBuf>,
+    }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct SeekArgs {
@@ -288,7 +430,7 @@ mod audio {
         if offset > 1_000_000 {
             return Err("Invalid playback history offset.".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.recently_played_tracks(100, offset)
                 .map_err(|e| e.to_string())
         })
@@ -296,7 +438,7 @@ mod audio {
     }
     #[tauri::command]
     pub async fn library_stats(app: AppHandle) -> Result<LibraryStats, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.library_stats().map_err(|e| e.to_string())
         })
         .await
@@ -304,7 +446,7 @@ mod audio {
 
     #[tauri::command]
     pub async fn library_health(app: AppHandle) -> Result<LibraryHealthReport, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.library_health().map_err(|e| e.to_string())
         })
         .await
@@ -312,7 +454,7 @@ mod audio {
 
     #[tauri::command]
     pub async fn user_preference(app: AppHandle, key: String) -> Result<Option<String>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.user_preference(&key).map_err(|e| e.to_string())
         })
         .await
@@ -358,8 +500,8 @@ mod audio {
         .await
     }
     #[derive(Deserialize)]
-    struct ArtworkResult {
-        data: Option<String>,
+    struct ArtworkPathResult {
+        path: Option<String>,
     }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
@@ -368,32 +510,197 @@ mod audio {
         max_size: Option<u32>,
     }
     #[tauri::command]
-    pub async fn current_artwork(audio: State<'_, Audio>) -> Result<Option<String>, String> {
-        let result: ArtworkResult = audio
-            .0
-            .run_mobile_plugin_async("currentArtwork", ())
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(result.data)
-    }
-    #[tauri::command]
     pub async fn track_artwork(
         app: AppHandle,
         audio: State<'_, Audio>,
         id: i64,
         max_size: Option<u32>,
     ) -> Result<Option<String>, String> {
-        let track = with_db(&app, move |db| {
+        let track = with_read_db(&app, move |db| {
             db.track_for_playback(id).map_err(|e| e.to_string())
         })
         .await?;
         let Some(track) = track else { return Ok(None) };
-        let result: ArtworkResult = audio
+        #[derive(Deserialize)]
+        struct LegacyArtworkResult {
+            data: Option<String>,
+        }
+        let result: LegacyArtworkResult = audio
             .0
             .run_mobile_plugin_async("artwork", ArtworkArgs { uri: track.uri, max_size })
             .await
             .map_err(|e| e.to_string())?;
         Ok(result.data)
+    }
+    #[tauri::command]
+    pub async fn current_artwork(audio: State<'_, Audio>) -> Result<Option<String>, String> {
+        #[derive(Deserialize)]
+        struct LegacyArtworkResult {
+            data: Option<String>,
+        }
+        let result: LegacyArtworkResult = audio
+            .0
+            .run_mobile_plugin_async("currentArtwork", ())
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(result.data)
+    }
+
+    fn http_cors_response(status: tauri::http::StatusCode, content_type: Option<&str>, body: Vec<u8>) -> tauri::http::Response<Vec<u8>> {
+        let mut builder = tauri::http::Response::builder()
+            .status(status)
+            .header("Access-Control-Allow-Origin", "*")
+            .header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            .header("Cross-Origin-Resource-Policy", "cross-origin");
+        if let Some(ct) = content_type {
+            builder = builder.header("Content-Type", ct);
+        }
+        builder
+            .body(body)
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+    }
+
+    fn read_artwork_bytes_if_valid(cache_dir: &std::path::Path, candidate: &std::path::Path) -> Option<Vec<u8>> {
+        if !is_valid_artwork_cache_file(cache_dir, candidate) {
+            return None;
+        }
+        std::fs::read(candidate).ok().filter(|bytes| !bytes.is_empty())
+    }
+
+    fn artwork_cache_dir(app: &AppHandle) -> Option<PathBuf> {
+        let state = app.state::<ArtworkLocationCacheState>();
+        if let Some(dir) = state.cache_dir.get() {
+            return Some(dir.clone());
+        }
+        let dir = app.path().app_cache_dir().ok()?.join("artwork-cache");
+        let _ = state.cache_dir.set(dir.clone());
+        Some(dir)
+    }
+
+    fn invalidate_artwork_cache(app: &AppHandle) {
+        if let Ok(mut cache) = app.state::<ArtworkLocationCacheState>().cache.lock() {
+            cache.clear();
+        }
+    }
+
+    async fn resolve_artwork_bytes(app: &AppHandle, route: ArtworkRoute) -> Option<Vec<u8>> {
+        let cache_dir = artwork_cache_dir(app)?;
+        let (cache_key, size) = match &route {
+            ArtworkRoute::Track { id, size } => (format!("track:{id}:{size}"), *size),
+            ArtworkRoute::Current { key, size } => (format!("current:{key}:{size}"), *size),
+        };
+        let cache_state = app.state::<ArtworkLocationCacheState>().cache.clone();
+
+        let cached = {
+            cache_state
+                .lock()
+                .ok()
+                .and_then(|mut cache| cache.get(&cache_key))
+        };
+
+        if let Some(entry) = cached {
+            match entry {
+                CachedArtworkLocation::Missing => return None,
+                CachedArtworkLocation::File(path) => {
+                    let dir = cache_dir.clone();
+                    let read_path = path.clone();
+                    if let Ok(Some(bytes)) =
+                        tauri::async_runtime::spawn_blocking(move || read_artwork_bytes_if_valid(&dir, &read_path))
+                            .await
+                    {
+                        return Some(bytes);
+                    }
+                    if let Ok(mut cache) = cache_state.lock() {
+                        cache.remove(&cache_key);
+                    }
+                }
+            }
+        }
+
+        let audio = app.state::<Audio>();
+        let resolved_path: Option<String> = match route {
+            ArtworkRoute::Track { id, .. } => {
+                let track = with_read_db(app, move |db| {
+                    db.track_for_playback(id).map_err(|e| e.to_string())
+                })
+                .await
+                .ok()
+                .flatten()?;
+                audio
+                    .0
+                    .run_mobile_plugin_async::<ArtworkPathResult>(
+                        "artworkPath",
+                        ArtworkArgs {
+                            uri: track.uri,
+                            max_size: Some(size),
+                        },
+                    )
+                    .await
+                    .ok()
+                    .and_then(|res| res.path)
+            }
+            ArtworkRoute::Current { .. } => audio
+                .0
+                .run_mobile_plugin_async::<ArtworkPathResult>("currentArtworkPath", ())
+                .await
+                .ok()
+                .and_then(|res| res.path),
+        };
+
+        let Some(path_str) = resolved_path else {
+            if let Ok(mut cache) = cache_state.lock() {
+                cache.insert(cache_key, CachedArtworkLocation::Missing);
+            }
+            return None;
+        };
+
+        let candidate = PathBuf::from(path_str);
+        let dir = cache_dir.clone();
+        let read_path = candidate.clone();
+        let bytes = tauri::async_runtime::spawn_blocking(move || read_artwork_bytes_if_valid(&dir, &read_path))
+            .await
+            .ok()
+            .flatten();
+
+        if let Some(data) = bytes {
+            if let Ok(mut cache) = cache_state.lock() {
+                cache.insert(cache_key, CachedArtworkLocation::File(candidate));
+            }
+            Some(data)
+        } else {
+            None
+        }
+    }
+
+    pub fn artwork_protocol(
+        ctx: UriSchemeContext<'_, Wry>,
+        request: tauri::http::Request<Vec<u8>>,
+        responder: UriSchemeResponder,
+    ) {
+        let method = request.method().clone();
+        if method == tauri::http::Method::OPTIONS {
+            responder.respond(http_cors_response(tauri::http::StatusCode::NO_CONTENT, None, Vec::new()));
+            return;
+        }
+        if method != tauri::http::Method::GET {
+            responder.respond(http_cors_response(tauri::http::StatusCode::METHOD_NOT_ALLOWED, None, Vec::new()));
+            return;
+        }
+        let Some(route) = parse_artwork_route(request.uri()) else {
+            responder.respond(http_cors_response(tauri::http::StatusCode::BAD_REQUEST, None, Vec::new()));
+            return;
+        };
+        let app = ctx.app_handle().clone();
+        tauri::async_runtime::spawn(async move {
+            match resolve_artwork_bytes(&app, route).await {
+                Some(bytes) => {
+                    responder.respond(http_cors_response(tauri::http::StatusCode::OK, Some("image/jpeg"), bytes));
+                }
+                None => {
+                    responder.respond(http_cors_response(tauri::http::StatusCode::NOT_FOUND, None, Vec::new()));
+                }
+            }
+        });
     }
     #[tauri::command]
     pub async fn toggle_playback(audio: State<'_, Audio>) -> Result<(), String> {
@@ -532,29 +839,98 @@ mod audio {
     }
 
     fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
+        let state = app.state::<LibraryDbState>();
+        if let Some(path) = state.db_path.get() {
+            return Ok(path.clone());
+        }
         let directory = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        Ok(directory.join("library.sqlite"))
+        let path = directory.join("library.sqlite");
+        let _ = state.db_path.set(path.clone());
+        Ok(path)
     }
     fn open_database(path: &std::path::Path) -> Result<LibraryDb, String> {
         let parent = path.parent().ok_or("Invalid library database path")?;
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         LibraryDb::open(path).map_err(|e| e.to_string())
     }
+    struct ReaderPoolGuard {
+        readers: Arc<Mutex<Vec<LibraryDb>>>,
+        conn: Option<LibraryDb>,
+    }
+
+    impl Drop for ReaderPoolGuard {
+        fn drop(&mut self) {
+            if let Some(db) = self.conn.take() {
+                if let Ok(mut pool) = self.readers.lock() {
+                    if pool.len() < 4 {
+                        pool.push(db);
+                    }
+                }
+            }
+        }
+    }
+
+    fn ensure_db_initialized(state: &LibraryDbState, path: &std::path::Path) -> Result<(), String> {
+        if state.initialized.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut guard = state
+            .writer
+            .lock()
+            .map_err(|_| "Library database lock poisoned".to_string())?;
+        if guard.is_none() {
+            *guard = Some(open_database(path)?);
+        }
+        state.initialized.store(true, Ordering::Release);
+        Ok(())
+    }
+
     async fn with_db<T: Send + 'static>(
         app: &AppHandle,
         f: impl FnOnce(&mut LibraryDb) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
         let path = database_path(app)?;
-        let state = app.state::<LibraryDbState>().0.clone();
+        let state = app.state::<LibraryDbState>();
+        let writer = state.writer.clone();
+        let initialized = state.initialized.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let mut guard = state
+            let mut guard = writer
                 .lock()
                 .map_err(|_| "Library database lock poisoned".to_string())?;
             if guard.is_none() {
                 *guard = Some(open_database(&path)?);
             }
+            initialized.store(true, Ordering::Release);
             let db = guard.as_mut().expect("database initialized above");
             f(db)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    async fn with_read_db<T: Send + 'static>(
+        app: &AppHandle,
+        f: impl FnOnce(&LibraryDb) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let path = database_path(app)?;
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let state = app_clone.state::<LibraryDbState>();
+            ensure_db_initialized(&state, &path)?;
+            let pooled = state
+                .readers
+                .lock()
+                .map_err(|_| "Library reader pool lock poisoned".to_string())?
+                .pop();
+            let db = match pooled {
+                Some(db) => db,
+                None => LibraryDb::open_read_only(&path).map_err(|e| e.to_string())?,
+            };
+            let guard = ReaderPoolGuard {
+                readers: state.readers.clone(),
+                conn: Some(db),
+            };
+            f(guard.conn.as_ref().expect("reader connection present"))
         })
         .await
         .map_err(|e| e.to_string())?
@@ -563,7 +939,7 @@ mod audio {
     async fn folder_grant_sources(
         app: &AppHandle,
     ) -> Result<(Vec<String>, Vec<InactiveFolderSourceTracks>), String> {
-        with_db(app, move |db| {
+        with_read_db(app, move |db| {
             let active_uris = db
                 .active_folder_source_uris()
                 .map_err(|error| error.to_string())?;
@@ -606,7 +982,7 @@ mod audio {
     }
     #[tauri::command]
     pub async fn auto_sync_library(app: AppHandle, audio: State<'_, Audio>) -> Result<Option<u64>, String> {
-        let states = with_db(&app, move |db| {
+        let states = with_read_db(&app, move |db| {
             db.media_store_scan_states().map_err(|e| e.to_string())
         })
         .await?;
@@ -623,12 +999,15 @@ mod audio {
                 .map_err(|e| e.to_string())
         })
         .await?;
+        if count > 0 {
+            invalidate_artwork_cache(&app);
+        }
         Ok(Some(count))
     }
 
     #[tauri::command]
     pub async fn scan_library(app: AppHandle, audio: State<'_, Audio>) -> Result<u64, String> {
-        let states = with_db(&app, move |db| {
+        let states = with_read_db(&app, move |db| {
             db.media_store_scan_states().map_err(|e| e.to_string())
         })
         .await?;
@@ -637,11 +1016,15 @@ mod audio {
             .run_mobile_plugin_async("scanLibrary", ScanRequest { states })
             .await
             .map_err(|e| e.to_string())?;
-        with_db(&app, move |db| {
+        let count = with_db(&app, move |db| {
             db.apply_media_store_scans(&scan.volumes)
                 .map_err(|e| e.to_string())
         })
-        .await
+        .await?;
+        if count > 0 {
+            invalidate_artwork_cache(&app);
+        }
+        Ok(count)
     }
     #[tauri::command]
     pub async fn scan_folder(
@@ -695,6 +1078,7 @@ mod audio {
         .await;
         match imported {
             Ok((imported, active_uris, inactive_sources)) => {
+                invalidate_artwork_cache(&app);
                 if let Err(error) = request_folder_grant_reconciliation(
                     &audio,
                     active_uris,
@@ -724,7 +1108,7 @@ mod audio {
 
     #[tauri::command]
     pub async fn folder_sources(app: AppHandle) -> Result<Vec<LibraryFolderSource>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.folder_sources().map_err(|error| error.to_string())
         })
         .await
@@ -767,6 +1151,7 @@ mod audio {
         let Some(removed_uri) = removed_uri else {
             return Err("This folder is no longer registered in the library.".into());
         };
+        invalidate_artwork_cache(&app);
         let grant_cleanup = match request_folder_grant_reconciliation(
             &audio,
             active_uris,
@@ -794,7 +1179,7 @@ mod audio {
         favorites_only: bool,
         sort: TrackSort,
     ) -> Result<Vec<LibraryTrack>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.list_tracks_sorted(100, offset, favorites_only, sort)
                 .map_err(|e| e.to_string())
         })
@@ -802,7 +1187,7 @@ mod audio {
     }
     #[tauri::command]
     pub async fn library_albums(app: AppHandle, offset: u32) -> Result<Vec<LibraryAlbum>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.list_albums(100, offset).map_err(|e| e.to_string())
         })
         .await
@@ -812,7 +1197,7 @@ mod audio {
         app: AppHandle,
         offset: u32,
     ) -> Result<Vec<LibraryArtist>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.list_artists(100, offset).map_err(|e| e.to_string())
         })
         .await
@@ -827,7 +1212,7 @@ mod audio {
         if album.trim().is_empty() || album.chars().count() > 512 || artist.as_ref().is_some_and(|value| value.chars().count() > 512) {
             return Err("This album identity is invalid.".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.album_tracks(&album, artist.as_deref(), 200, offset)
                 .map_err(|e| e.to_string())
         })
@@ -839,7 +1224,7 @@ mod audio {
         artist: String,
         offset: u32,
     ) -> Result<Vec<LibraryTrack>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.artist_tracks(&artist, 200, offset)
                 .map_err(|e| e.to_string())
         })
@@ -855,7 +1240,7 @@ mod audio {
         if query.chars().count() > 256 || offset > 1_000_000 {
             return Err("Invalid library search request.".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.search_library(&query, offset, include_collections)
                 .map_err(|e| e.to_string())
         })
@@ -870,7 +1255,7 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.search_tracks(&query, 50, offset)
                 .map_err(|e| e.to_string())
         })
@@ -881,7 +1266,7 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.search_albums(&query, 12).map_err(|e| e.to_string())
         })
         .await
@@ -894,7 +1279,7 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.search_artists(&query, 12).map_err(|e| e.to_string())
         })
         .await
@@ -904,7 +1289,7 @@ mod audio {
         if query.chars().count() > 256 {
             return Err("Search is limited to 256 characters".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.search_playlists(&query, 12).map_err(|e| e.to_string())
         })
         .await
@@ -922,7 +1307,7 @@ mod audio {
         audio: State<'_, Audio>,
         id: i64,
     ) -> Result<(), String> {
-        let track = with_db(&app, move |db| {
+        let track = with_read_db(&app, move |db| {
             db.track_for_playback(id).map_err(|e| e.to_string())
         })
         .await?
@@ -946,7 +1331,7 @@ mod audio {
         if track_ids.iter().any(|id| *id <= 0) {
             return Err("Invalid song in playback queue.".into());
         }
-        let (tracks, start_index) = with_db(&app, move |db| {
+        let (tracks, start_index) = with_read_db(&app, move |db| {
             db.available_playback_queue_for_ids(&track_ids, start_index)
                 .map_err(|e| e.to_string())
         })
@@ -972,7 +1357,7 @@ mod audio {
         favorites_only: bool,
         start_track_id: Option<i64>,
     ) -> Result<(), String> {
-        let Some((tracks, start_index)) = with_db(&app, move |db| {
+        let Some((tracks, start_index)) = with_read_db(&app, move |db| {
             db.sorted_playback_queue(sort, favorites_only, start_track_id)
                 .map_err(|e| e.to_string())
         })
@@ -1007,7 +1392,7 @@ mod audio {
         query: String,
         start_track_id: i64,
     ) -> Result<(), String> {
-        let queue = with_db(&app, move |db| {
+        let queue = with_read_db(&app, move |db| {
             db.search_playback_queue(&query, start_track_id)
                 .map_err(|e| e.to_string())
         })
@@ -1037,7 +1422,7 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
     ) -> Result<(), String> {
-        let tracks = with_db(&app, move |db| {
+        let tracks = with_read_db(&app, move |db| {
             db.shuffled_playback_queue().map_err(|e| e.to_string())
         })
         .await?;
@@ -1078,7 +1463,7 @@ mod audio {
         if track_ids.iter().any(|&id| id <= 0) {
             return Err("Invalid song in queue tracks.".into());
         }
-        let tracks = with_db(&app, move |db| {
+        let tracks = with_read_db(&app, move |db| {
             if let Some((tracks, _)) = db
                 .available_playback_queue_for_ids(&track_ids, 0)
                 .map_err(|e| e.to_string())?
@@ -1125,7 +1510,7 @@ mod audio {
         id: i64,
         play_next: bool,
     ) -> Result<(), String> {
-        let track = with_db(&app, move |db| {
+        let track = with_read_db(&app, move |db| {
             db.track_for_playback(id).map_err(|e| e.to_string())
         })
         .await?
@@ -1145,7 +1530,7 @@ mod audio {
     }
     #[tauri::command]
     pub async fn playlists(app: AppHandle) -> Result<Vec<Playlist>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.list_playlists().map_err(|e| e.to_string())
         })
         .await
@@ -1160,7 +1545,7 @@ mod audio {
         if offset > 1_000_000 || limit == 0 || limit > 100 {
             return Err("Invalid playlist page.".into());
         }
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.list_playlist_items(playlist_id, limit, offset)
                 .map_err(|e| e.to_string())
         })
@@ -1171,7 +1556,7 @@ mod audio {
         app: AppHandle,
         playlist_id: i64,
     ) -> Result<Option<i64>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.random_available_playlist_item(playlist_id)
                 .map_err(|e| e.to_string())
         })
@@ -1264,7 +1649,7 @@ mod audio {
         app: AppHandle,
         id: i64,
     ) -> Result<Option<TrackDetails>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.track_details(id).map_err(|e| e.to_string())
         })
         .await
@@ -1315,9 +1700,10 @@ mod audio {
     pub async fn delete_track_from_device(
         app: AppHandle,
         audio: State<'_, Audio>,
+        artwork_cache: State<'_, ArtworkLocationCacheState>,
         id: i64,
     ) -> Result<(), String> {
-        let details = with_db(&app, move |db| {
+        let details = with_read_db(&app, move |db| {
             db.track_details(id).map_err(|e| e.to_string())
         })
         .await?
@@ -1336,6 +1722,9 @@ mod audio {
         if !result.deleted {
             return Err("Could not delete audio file from device storage.".into());
         }
+        if let Ok(mut cache) = artwork_cache.cache.lock() {
+            cache.evict_prefix(&format!("track:{id}:"));
+        }
         with_db(&app, move |db| {
             db.delete_track(id).map_err(|e| e.to_string())?;
             Ok(())
@@ -1347,14 +1736,14 @@ mod audio {
         app: AppHandle,
         uri: String,
     ) -> Result<Option<TrackDetails>, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.track_details_by_uri(&uri).map_err(|e| e.to_string())
         })
         .await
     }
     #[tauri::command]
     pub async fn export_user_data(app: AppHandle) -> Result<UserDataBackup, String> {
-        with_db(&app, move |db| {
+        with_read_db(&app, move |db| {
             db.export_user_data().map_err(|e| e.to_string())
         })
         .await
@@ -1387,7 +1776,13 @@ mod audio {
         .await
     }
     #[tauri::command]
-    pub async fn rebuild_library_index(app: AppHandle) -> Result<(), String> {
+    pub async fn rebuild_library_index(
+        app: AppHandle,
+        artwork_cache: State<'_, ArtworkLocationCacheState>,
+    ) -> Result<(), String> {
+        if let Ok(mut cache) = artwork_cache.cache.lock() {
+            cache.clear();
+        }
         with_db(&app, move |db| {
             db.rebuild_library_index().map_err(|e| e.to_string())
         })
@@ -1414,7 +1809,7 @@ mod audio {
         app: AppHandle,
         audio: State<'_, Audio>,
     ) -> Result<u64, String> {
-        let active_uris = with_db(&app, move |db| {
+        let active_uris = with_read_db(&app, move |db| {
             db.active_folder_source_uris().map_err(|e| e.to_string())
         })
         .await?;
@@ -1429,7 +1824,7 @@ mod audio {
             )
             .await
             .map_err(|e| e.to_string())?;
-        with_db(&app, move |db| {
+        let total = with_db(&app, move |db| {
             let mut total = 0u64;
             for folder in scan.folders {
                 if folder.source_uri.trim().is_empty() || folder.source_uri.chars().count() > 4096 {
@@ -1449,7 +1844,9 @@ mod audio {
             }
             Ok(total)
         })
-        .await
+        .await?;
+        invalidate_artwork_cache(&app);
+        Ok(total)
     }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
@@ -1464,7 +1861,7 @@ mod audio {
         playlist_id: i64,
         start_item_id: Option<i64>,
     ) -> Result<(), String> {
-        let (tracks, unavailable, start_index) = with_db(&app, move |db| {
+        let (tracks, unavailable, start_index) = with_read_db(&app, move |db| {
             db.playlist_queue(playlist_id, start_item_id)
                 .map_err(|e| e.to_string())
         })
@@ -1512,7 +1909,7 @@ mod audio {
         {
             return Err("This collection name is invalid.".into());
         }
-        let queued = with_db(&app, move |db| {
+        let queued = with_read_db(&app, move |db| {
             let result = match kind {
                 CollectionKind::Album => db.album_queue(&title, album_artist.as_deref(), start_track_id),
                 CollectionKind::Artist => db.artist_queue(&title, start_track_id),
@@ -1565,7 +1962,16 @@ mod audio {
                     api.register_android_plugin("app.mote.player", "AudioPlugin")?,
                 ));
                 app.manage(PlaybackHistorySyncLock(tauri::async_runtime::Mutex::new(())));
-                app.manage(LibraryDbState(std::sync::Arc::new(std::sync::Mutex::new(None))));
+                app.manage(LibraryDbState {
+                    writer: Arc::new(Mutex::new(None)),
+                    readers: Arc::new(Mutex::new(Vec::new())),
+                    initialized: Arc::new(AtomicBool::new(false)),
+                    db_path: OnceLock::new(),
+                });
+                app.manage(ArtworkLocationCacheState {
+                    cache: Arc::new(Mutex::new(ArtworkLocationCache::new(512))),
+                    cache_dir: OnceLock::new(),
+                });
                 Ok(())
             })
             .build()
@@ -1578,6 +1984,7 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder
         .plugin(audio::init())
+        .register_asynchronous_uri_scheme_protocol("moteart", audio::artwork_protocol)
         .invoke_handler(tauri::generate_handler![
             audio::choose_audio,
             audio::minimize_app,
@@ -1655,4 +2062,91 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("failed to run MOTE");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::artwork_protocol_support::{
+        is_valid_artwork_cache_file, parse_artwork_route, ArtworkLocationCache, ArtworkRoute,
+        CachedArtworkLocation,
+    };
+    use std::path::PathBuf;
+
+    #[test]
+    fn parses_valid_moteart_routes_and_clamps_sizes() {
+        let track_uri: tauri::http::Uri = "moteart://localhost/track?id=42&s=40&v=2".parse().unwrap();
+        assert_eq!(
+            parse_artwork_route(&track_uri),
+            Some(ArtworkRoute::Track { id: 42, size: 96 })
+        );
+
+        let high_uri: tauri::http::Uri = "moteart://localhost/track?id=42&size=1200".parse().unwrap();
+        assert_eq!(
+            parse_artwork_route(&high_uri),
+            Some(ArtworkRoute::Track { id: 42, size: 512 })
+        );
+
+        let cur_uri: tauri::http::Uri = "moteart://localhost/current?k=content%3A%2F%2Fmedia%2F1&s=200".parse().unwrap();
+        assert_eq!(
+            parse_artwork_route(&cur_uri),
+            Some(ArtworkRoute::Current {
+                key: "content%3A%2F%2Fmedia%2F1".into(),
+                size: 200
+            })
+        );
+
+        let invalid_id: tauri::http::Uri = "moteart://localhost/track?id=-5".parse().unwrap();
+        assert_eq!(parse_artwork_route(&invalid_id), None);
+
+        let unknown_path: tauri::http::Uri = "moteart://localhost/etc/passwd".parse().unwrap();
+        assert_eq!(parse_artwork_route(&unknown_path), None);
+    }
+
+    #[test]
+    fn artwork_location_cache_evicts_lru_and_prefixes() {
+        let mut cache = ArtworkLocationCache::new(16);
+        for i in 0..20 {
+            cache.insert(
+                format!("track:{i}:160"),
+                CachedArtworkLocation::File(PathBuf::from(format!("/tmp/{i}.jpg"))),
+            );
+        }
+        assert!(cache.get("track:0:160").is_none());
+        assert!(cache.get("track:19:160").is_some());
+
+        cache.insert("track:99:160".into(), CachedArtworkLocation::Missing);
+        cache.insert("track:99:512".into(), CachedArtworkLocation::Missing);
+        cache.evict_prefix("track:99:");
+        assert!(cache.get("track:99:160").is_none());
+        assert!(cache.get("track:99:512").is_none());
+
+        cache.remove("track:19:160");
+        assert!(cache.get("track:19:160").is_none());
+        cache.clear();
+        assert!(cache.get("track:18:160").is_none());
+    }
+
+    #[test]
+    fn path_containment_blocks_directory_traversal() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("mote-art-guard-{nonce}"));
+        let cache_dir = base.join("artwork-cache");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        let good = cache_dir.join("abc.jpg");
+        std::fs::write(&good, b"jpg").unwrap();
+        let outside = base.join("secret.txt");
+        std::fs::write(&outside, b"no").unwrap();
+
+        assert!(is_valid_artwork_cache_file(&cache_dir, &good));
+        assert!(!is_valid_artwork_cache_file(&cache_dir, &outside));
+        assert!(!is_valid_artwork_cache_file(
+            &cache_dir,
+            &cache_dir.join("..").join("secret.txt")
+        ));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

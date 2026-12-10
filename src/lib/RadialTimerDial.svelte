@@ -242,11 +242,11 @@
     padding: 16px;
     border-radius: 26px;
     background:
-      radial-gradient(ellipse 85% 65% at 50% 18%, rgba(212, 166, 202, 0.42) 0%, rgba(122, 82, 118, 0.34) 48%, rgba(36, 24, 38, 0.92) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+      radial-gradient(ellipse 85% 65% at 50% 18%, rgba(110, 195, 255, 0.22) 0%, rgba(28, 56, 98, 0.34) 48%, rgba(10, 18, 36, 0.94) 100%);
+    border: 1px solid rgba(190, 228, 255, 0.24);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.32),
-      inset 0 0 28px rgba(255, 255, 255, 0.08);
+      inset 0 1px 1px rgba(255, 255, 255, 0.38),
+      inset 0 0 28px rgba(0, 162, 255, 0.10);
   }
 
   .radial-dial-stage {
@@ -283,9 +283,12 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    background: rgba(255, 255, 255, 0.12);
-    color: #FFFFFF;
+    border: 1px solid rgba(190, 228, 255, 0.30);
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 60%),
+      rgba(130, 190, 255, 0.14);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    color: #F1F7FF;
     display: grid;
     place-items: center;
     cursor: pointer;
@@ -319,15 +322,17 @@
   }
 
   .radial-presets-row :global(.filter-pill) {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: rgba(255, 255, 255, 0.85);
+    background: rgba(130, 190, 255, 0.10);
+    border-color: rgba(190, 228, 255, 0.22);
+    color: rgba(241, 247, 255, 0.86);
   }
 
   .radial-presets-row :global(.filter-pill.active) {
-    background: #FFFFFF;
-    border-color: #FFFFFF;
-    color: #161117;
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0) 58%),
+      rgba(110, 190, 255, 0.30);
+    border-color: rgba(205, 238, 255, 0.55);
+    color: #F1F7FF;
   }
 
   .radial-actions {

@@ -154,6 +154,11 @@ object MoteWidgetManager {
             uri = uri,
             shuffleEnabled = player?.shuffleModeEnabled ?: false,
         )
+        // Skip the RemoteViews rebuild entirely when nothing the widget displays has
+        // actually changed — PlaybackService calls this on every playback callback
+        // (position discontinuities, timeline changes, etc.), so without this guard
+        // identical state triggers a full re-render + AppWidgetManager IPC each time.
+        if (state == latestState && requestedWidgetIds == null && requestedProvider == null) return
         latestState = state
         renderWidgets(
             context.applicationContext,

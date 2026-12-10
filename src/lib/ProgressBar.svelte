@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { formatTime } from './audio';
 
   let {
@@ -21,6 +21,8 @@
   } = $props();
 
   let trackEl = $state<HTMLDivElement>();
+  let fillEl = $state<HTMLDivElement>();
+  let thumbEl = $state<HTMLSpanElement>();
   let dragging = $state(false);
   let dragPositionMs = $state(0);
 
@@ -28,12 +30,36 @@
   const clampedPosition = $derived(
     Math.min(clampedDuration, Math.max(0, Number.isFinite(positionMs) ? positionMs : 0))
   );
+  const durationText = $derived(formatTime(clampedDuration));
+  const dragPercent = $derived(
+    clampedDuration > 0
+      ? `${(Math.min(1, Math.max(0, dragPositionMs / clampedDuration)) * 100).toFixed(3)}%`
+      : '0%'
+  );
 
-  // Smooth 60fps progress interpolation between 1s native snapshots while playing & visible.
-  let smoothPositionMs = $state(0);
+  // Perf: the 60fps loop below writes fill/thumb styles straight to the DOM and only touches
+  // reactive state (text, aria) when the visible string actually changes (~1x per second).
+  // Svelte re-runs no deriveds and diffs no templates per animation frame.
+  let posText = $state('0:00');
+  let remText = $state('0:00');
+  let ariaNow = $state(0);
+
+  let smoothPositionMs = 0;
   let snapshotBaseMs = 0;
   let snapshotAt = 0;
   let frameId = 0;
+
+  function paint(pos: number) {
+    const dur = clampedDuration;
+    const ratio = dur > 0 ? Math.min(1, Math.max(0, pos / dur)) : 0;
+    const percent = `${(ratio * 100).toFixed(3)}%`;
+    if (fillEl) fillEl.style.width = percent;
+    if (thumbEl) thumbEl.style.left = percent;
+    // Assigning an identical value to $state is a no-op, so these only invalidate on change.
+    posText = formatTime(pos);
+    remText = formatTime(Math.max(0, dur - pos));
+    ariaNow = Math.round(pos / 1000) * 1000;
+  }
 
   function stopProgressLoop() {
     if (frameId) {
@@ -42,14 +68,17 @@
     }
   }
 
+  // Native snapshot arrives (~1s): re-base interpolation and repaint.
   $effect(() => {
     const pos = clampedPosition;
     const dur = clampedDuration;
     snapshotBaseMs = pos;
     snapshotAt = performance.now();
     smoothPositionMs = Math.min(dur, pos);
+    if (!untrack(() => dragging)) paint(smoothPositionMs);
   });
 
+  // Smooth 60fps progress interpolation between 1s native snapshots while playing & visible.
   $effect(() => {
     const shouldAnimate =
       playing &&
@@ -70,6 +99,7 @@
     const step = (now: number) => {
       const next = Math.min(clampedDuration, snapshotBaseMs + Math.max(0, now - snapshotAt));
       smoothPositionMs = next;
+      paint(next);
       if (next < clampedDuration) {
         frameId = requestAnimationFrame(step);
       } else {
@@ -79,16 +109,12 @@
     frameId = requestAnimationFrame(step);
   });
 
-  onDestroy(stopProgressLoop);
+  // While dragging, follow the finger (pointer events are already rate-limited by the platform).
+  $effect(() => {
+    if (dragging) paint(dragPositionMs);
+  });
 
-  const displayPosition = $derived(
-    dragging
-      ? dragPositionMs
-      : (playing && active && !motionReduced ? smoothPositionMs : clampedPosition)
-  );
-  const remainingMs = $derived(Math.max(0, clampedDuration - displayPosition));
-  const progressRatio = $derived(clampedDuration > 0 ? displayPosition / clampedDuration : 0);
-  const progressPercent = $derived(`${(progressRatio * 100).toFixed(3)}%`);
+  onDestroy(stopProgressLoop);
 
   function positionFromClientX(clientX: number): number {
     if (!trackEl || clampedDuration <= 0) return 0;
@@ -122,7 +148,10 @@
       smoothPositionMs = target;
       snapshotBaseMs = target;
       snapshotAt = performance.now();
+      paint(target);
       onSeek(target);
+    } else {
+      paint(smoothPositionMs);
     }
   }
 
@@ -149,8 +178,8 @@
     aria-label="Playback progress"
     aria-valuemin={0}
     aria-valuemax={Math.round(clampedDuration)}
-    aria-valuenow={Math.round(displayPosition)}
-    aria-valuetext={`${formatTime(displayPosition)} of ${formatTime(clampedDuration)}`}
+    aria-valuenow={ariaNow}
+    aria-valuetext={`${posText} of ${durationText}`}
     onpointerdown={handlePointerDown}
     onpointermove={handlePointerMove}
     onpointerup={(e) => finishDrag(e, true)}
@@ -158,16 +187,16 @@
     onkeydown={handleKeyDown}
   >
     <div class="progress-rail">
-      <div class="progress-fill" style:width={progressPercent}></div>
+      <div class="progress-fill" bind:this={fillEl} style="width: 0%"></div>
       {#if clampedDuration > 0}
-        <span class="progress-thumb" class:dragging style:left={progressPercent} aria-hidden="true"></span>
+        <span class="progress-thumb" class:dragging bind:this={thumbEl} style="left: 0%" aria-hidden="true"></span>
       {/if}
     </div>
     {#if dragging && clampedDuration > 0}
       <span
         class="progress-drag-tip"
         class:reduced={motionReduced}
-        style:left={`clamp(26px, ${progressPercent}, calc(100% - 26px))`}
+        style:left={`clamp(26px, ${dragPercent}, calc(100% - 26px))`}
         aria-hidden="true"
       >
         {formatTime(dragPositionMs)}
@@ -175,8 +204,8 @@
     {/if}
   </div>
   <div class="progress-times">
-    <span>{formatTime(displayPosition)}</span>
-    <span>-{formatTime(remainingMs)}</span>
+    <span>{posText}</span>
+    <span>-{remText}</span>
   </div>
 </div>
 
@@ -204,9 +233,14 @@
     transform: translateX(-50%);
     padding: 3px 9px;
     border-radius: 999px;
-    background: var(--mote-surface-secondary);
-    border: 1px solid var(--mote-border);
-    color: var(--mote-text-primary);
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%),
+      rgba(16, 30, 56, 0.90);
+    border: 1px solid rgba(190, 228, 255, 0.42);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.48),
+      0 6px 16px rgba(0, 12, 36, 0.42);
+    color: #F1F7FF;
     font-size: 11px;
     font-weight: 500;
     line-height: 1.2;
@@ -239,23 +273,30 @@
   .progress-rail {
     position: relative;
     width: 100%;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--mote-border);
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(160, 215, 255, 0.18);
+    box-shadow: inset 0 1px 2px rgba(0, 10, 30, 0.35);
   }
   .progress-fill {
     height: 100%;
-    border-radius: 2px;
-    background: var(--mote-text-primary);
+    border-radius: 999px;
+    background: linear-gradient(90deg, #7EE8FF 0%, #00A2FF 100%);
   }
   .progress-thumb {
     position: absolute;
     top: 50%;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--mote-text-primary);
-    transform: translate(-50%, -50%) scale(0.85);
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%),
+      rgba(165, 224, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow:
+      inset 0 1px 1px #FFFFFF,
+      0 2px 8px rgba(0, 140, 255, 0.45);
+    transform: translate(-50%, -50%) scale(0.9);
     transition: transform var(--mote-duration-tap) var(--mote-ease-decel);
   }
   .progress-hit:hover .progress-thumb,

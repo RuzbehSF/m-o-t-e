@@ -32,6 +32,8 @@ test('shared artwork uses top-left geometry and releases lifecycle resources', (
   const animation = f.exports.animateSharedRect(rect, f.target);
   assert.equal(f.frames[0][0].transformOrigin, 'top left');
   assert.equal(f.frames[0][0].transform, 'translate3d(-90px, -180px, 0) scale(0.25, 0.25)');
+  assert.equal('borderRadius' in f.frames[0][0], false);
+  assert.equal('borderRadius' in f.frames[0][1], false);
   animation.onfinish();
   assert.equal(f.listeners.size, 0);
   assert.equal(f.observers(), 0);

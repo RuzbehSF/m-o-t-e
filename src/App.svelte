@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
+  import { SvelteSet } from 'svelte/reactivity';
   import {
     ArrowLeft,
     ArrowsClockwise,
@@ -46,7 +47,6 @@
     chooseAudio,
     clearQueue,
     formatTime,
-    getCurrentArtwork,
     getPlaybackState,
     getQueuePage,
     moveQueueItem,
@@ -141,14 +141,23 @@
   import Artwork from './lib/Artwork.svelte';
   import PlaylistCover from './lib/PlaylistCover.svelte';
   import SongRow from './lib/SongRow.svelte';
+  import VirtualSongList from './lib/VirtualSongList.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
   import PlayPauseIcon from './lib/PlayPauseIcon.svelte';
   import MiniPlayer, { type MiniPlayerRefs } from './lib/MiniPlayer.svelte';
+  import LiquidThemeToggle from './lib/LiquidThemeToggle.svelte';
   import ArtistDirectory from './lib/ArtistDirectory.svelte';
   import ArtistAlbums from './lib/ArtistAlbums.svelte';
   import type { SelectOption } from './lib/CustomSelect.svelte';
   import WelcomeDialog from './lib/WelcomeDialog.svelte';
-  import { clearArtworkCache, prepareArtwork } from './lib/artwork';
+  import {
+    clearArtworkCache,
+    evictArtworkCacheKey,
+    extractArtworkAnalysis,
+    getCurrentArtworkUrl,
+    prepareArtworkImage,
+    type ArtworkAnalysis,
+  } from './lib/artwork';
   import { readBrowserAudioMetadata, sanitizeTagText } from './lib/browser-audio-metadata';
   import { MAX_BACKUP_BYTES, parseBackup, summarizeBackup, type BackupSummary } from './lib/backup';
   import { animateSharedRect, EASING, isReducedMotion, MOTION_DURATION } from './lib/motion';
@@ -210,10 +219,15 @@
     if (metaTheme) metaTheme.content = themeMode === 'light' ? '#F2F4F8' : '#06070A';
   });
 
-  function toggleThemeMode() {
-    themeMode = themeMode === 'dark' ? 'light' : 'dark';
+  function setThemeMode(next: 'dark' | 'light') {
+    if (themeMode === next) return;
+    themeMode = next;
     try { localStorage.setItem('mote-theme', themeMode); } catch {}
     triggerHaptic(10);
+  }
+
+  function toggleThemeMode() {
+    setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
   }
 
   function closeNowPlaying(immediate = false) {
@@ -295,6 +309,7 @@
   // Playback State
   let playback = $state<PlaybackState | null>(null);
   let playerArtwork = $state<string | null>(null);
+  let playerBackdropArtwork = $state<string | null>(null);
   let previousPlayerArtwork = $state<string | null>(null);
   let playerArtworkResolvedKey = $state('');
   let artworkCrossfadeTimer: number | null = null;
@@ -305,7 +320,21 @@
   let repeatBusy = $state(false);
   let shuffleBusy = $state(false);
   let refreshPending: Promise<void> | null = null;
-  let favoritePending = $state<number[]>([]);
+  const favoritePendingSet = new SvelteSet<number>();
+
+  // Granular playback primitives so positionMs ticks never re-evaluate SongRows or track lookups
+  const activeTrackId = $derived.by<number | null>(() => {
+    if (!playback?.hasTrack) return null;
+    if (typeof playback.trackId === 'number' && playback.trackId > 0) return playback.trackId;
+    if (playback.artworkKey.startsWith('browser-preview://')) {
+      const pid = Number(playback.artworkKey.slice('browser-preview://'.length));
+      return Number.isFinite(pid) ? pid : null;
+    }
+    return null;
+  });
+  const isPlaybackPlaying = $derived(Boolean(playback?.hasTrack && playback.playing));
+  const playbackPositionMs = $derived(playback?.positionMs ?? 0);
+  const playbackDurationMs = $derived(playback?.durationMs ?? 0);
 
   function showQueueNotice(msg: string) {
     queueNotice = msg;
@@ -331,16 +360,12 @@
     return sanitizeTagText(playback.artist) || playback.artist || 'Unknown artist';
   });
   const currentPlayingLibraryTrack = $derived.by(() => {
-    if (!playback?.hasTrack) return null;
-    const tid = playback.trackId;
-    if (typeof tid === 'number') {
-      return [...songs, ...recentlyPlayed, ...collectionTracks].find(t => t.id === tid) ?? null;
-    }
-    if (playback.artworkKey.startsWith('browser-preview://')) {
-      const pid = Number(playback.artworkKey.slice('browser-preview://'.length));
-      return songs.find(t => t.id === pid) ?? null;
-    }
-    return null;
+    const tid = activeTrackId;
+    if (tid === null) return null;
+    return songs.find(t => t.id === tid)
+      ?? recentlyPlayed.find(t => t.id === tid)
+      ?? collectionTracks.find(t => t.id === tid)
+      ?? null;
   });
 
   // Featured track for Home -> "Continue listening" (single featured item)
@@ -396,10 +421,27 @@
     }
   });
 
-  // Resolve and crossfade Home artwork over 350ms
+  const currentArtworkIdentity = $derived.by(() => {
+    if (!playback?.hasTrack || !playback.artworkKey) return null;
+    return {
+      trackId: playback.trackId ?? null,
+      artworkKey: playback.artworkKey,
+    };
+  });
+
+  // Resolve, analyze (palette + pre-blurred backdrop), and crossfade active artwork once per track change
   $effect(() => {
-    const key = playback?.hasTrack ? playback.artworkKey : '';
-    const commitArtwork = (nextArt: string | null, resolvedKey: string) => {
+    const identity = currentArtworkIdentity;
+    const key = identity?.artworkKey ?? '';
+    const trackId = identity?.trackId ?? null;
+    const seed = String(trackId ?? key ?? 'mote');
+    const fallback = getCoverlessPalette(seed);
+
+    const commitArtwork = (
+      nextArt: string | null,
+      resolvedKey: string,
+      analysis: ArtworkAnalysis = { ...fallback, backdrop: null },
+    ) => {
       const currentArt = playerArtwork;
       if (artworkCrossfadeTimer !== null) {
         window.clearTimeout(artworkCrossfadeTimer);
@@ -422,32 +464,52 @@
       } else {
         previousPlayerArtwork = null;
       }
+      coverParticleColors = analysis.particles;
+      coverAccentStops = analysis.stops;
+      playerBackdropArtwork = analysis.backdrop;
       playerArtwork = nextArt;
       playerArtworkResolvedKey = resolvedKey;
     };
 
     if (!key) {
-      commitArtwork(null, '');
+      commitArtwork(null, '', { ...fallback, backdrop: null });
       return;
     }
-    if (key.startsWith('browser-preview://')) {
-      const id = Number(key.slice('browser-preview://'.length));
-      const previewArt = songs.find(t => t.id === id)?.previewArtwork ?? null;
-      commitArtwork(previewArt, key);
+
+    const sourceUrl = key.startsWith('browser-preview://')
+      ? (songs.find(t => t.id === Number(key.slice('browser-preview://'.length)))?.previewArtwork ?? null)
+      : (nativeAudioAvailable ? getCurrentArtworkUrl(trackId, key, 512) : null);
+
+    if (!sourceUrl) {
+      commitArtwork(null, key, { ...fallback, backdrop: null });
       return;
     }
-    if (!nativeAudioAvailable) {
-      commitArtwork(null, key);
-      return;
-    }
+
     let cancelled = false;
-    void getCurrentArtwork()
-      .then(prepareArtwork)
-      .then(src => {
-        if (!cancelled) commitArtwork(src, key);
+    void prepareArtworkImage(sourceUrl)
+      .then(prepared => {
+        if (cancelled) return;
+        if (!prepared) {
+          commitArtwork(null, key, { ...fallback, backdrop: null });
+          return;
+        }
+        let analysis = paletteCache.get(key);
+        if (analysis) {
+          paletteCache.delete(key);
+          paletteCache.set(key, analysis);
+        } else {
+          analysis = extractArtworkAnalysis(prepared.image, fallback);
+          paletteCache.set(key, analysis);
+          while (paletteCache.size > 32) {
+            const oldest = paletteCache.keys().next().value;
+            if (oldest !== undefined) paletteCache.delete(oldest);
+            else break;
+          }
+        }
+        commitArtwork(prepared.src, key, analysis);
       })
       .catch(() => {
-        if (!cancelled) commitArtwork(null, key);
+        if (!cancelled) commitArtwork(null, key, { ...fallback, backdrop: null });
       });
     return () => { cancelled = true; };
   });
@@ -1057,7 +1119,7 @@
 
   let coverParticleColors = $state<string[]>(COVERLESS_PALETTES[0].particles);
   let coverAccentStops = $state<[string, string, string]>(COVERLESS_PALETTES[0].stops);
-  const paletteCache = new Map<string, CoverlessPalette>();
+  const paletteCache = new Map<string, ArtworkAnalysis>();
 
   const NP_PARTICLES = Array.from({ length: 6 }, (_, i) => ({
     x: ((i * 37 + 11) % 88) + 6,
@@ -1068,110 +1130,6 @@
     dur: 6.5 + (i % 3) * 1.4,
     delay: -((i * 1.3) % 6),
   }));
-
-  $effect(() => {
-    const src = playerArtwork;
-    const cacheKey = playback?.artworkKey || '';
-    const seed = String(playback?.trackId ?? cacheKey ?? displayTrackTitle ?? 'mote');
-    const fallback = getCoverlessPalette(seed);
-    if (!src || typeof document === 'undefined' || documentHidden) {
-      coverParticleColors = fallback.particles;
-      coverAccentStops = fallback.stops;
-      return;
-    }
-    if (cacheKey) {
-      const cached = paletteCache.get(cacheKey);
-      if (cached) {
-        paletteCache.delete(cacheKey);
-        paletteCache.set(cacheKey, cached);
-        coverParticleColors = cached.particles;
-        coverAccentStops = cached.stops;
-        return;
-      }
-    }
-    let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (cancelled) return;
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 16;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 16, 16);
-        const data = ctx.getImageData(0, 0, 16, 16).data;
-        const particleSamples: string[] = [];
-        const vibrantStops: { color: string; score: number }[] = [];
-        const coords = [
-          [3, 3], [12, 3], [8, 8], [3, 12], [12, 12], [6, 4], [10, 11],
-        ];
-        for (const [cx, cy] of coords) {
-          const idx = (cy * 16 + cx) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-          if (r + g + b > 45) {
-            const boostR = Math.min(255, Math.round(r * 1.2 + 30));
-            const boostG = Math.min(255, Math.round(g * 1.2 + 30));
-            const boostB = Math.min(255, Math.round(b * 1.2 + 30));
-            particleSamples.push(`rgba(${boostR}, ${boostG}, ${boostB}, 0.58)`);
-            const spread = Math.max(r, g, b) - Math.min(r, g, b);
-            const lum = (r + g + b) / 3;
-            if (lum > 24 && lum < 245) {
-              const score = spread * 1.5 + lum * 0.25;
-              vibrantStops.push({ color: `rgb(${boostR}, ${boostG}, ${boostB})`, score });
-            }
-          }
-        }
-        const nextParticles = particleSamples.length >= 2 ? particleSamples : fallback.particles;
-        let nextStops: [string, string, string];
-        if (vibrantStops.length >= 3) {
-          vibrantStops.sort((a, b) => b.score - a.score);
-          const unique: string[] = [];
-          for (const item of vibrantStops) {
-            if (!unique.includes(item.color)) unique.push(item.color);
-            if (unique.length === 3) break;
-          }
-          if (unique.length === 3) {
-            nextStops = [unique[0], unique[1], unique[2]];
-          } else if (unique.length === 2) {
-            nextStops = [unique[0], unique[1], unique[0]];
-          } else {
-            nextStops = fallback.stops;
-          }
-        } else if (vibrantStops.length === 2) {
-          nextStops = [vibrantStops[0].color, vibrantStops[1].color, vibrantStops[0].color];
-        } else if (vibrantStops.length === 1) {
-          nextStops = [vibrantStops[0].color, fallback.stops[1], vibrantStops[0].color];
-        } else {
-          nextStops = fallback.stops;
-        }
-        coverParticleColors = nextParticles;
-        coverAccentStops = nextStops;
-        if (cacheKey) {
-          paletteCache.set(cacheKey, { stops: nextStops, particles: nextParticles });
-          while (paletteCache.size > 32) {
-            const oldest = paletteCache.keys().next().value;
-            if (oldest !== undefined) paletteCache.delete(oldest);
-            else break;
-          }
-        }
-      } catch {
-        coverParticleColors = fallback.particles;
-        coverAccentStops = fallback.stops;
-      }
-    };
-    img.onerror = () => {
-      if (!cancelled) {
-        coverParticleColors = fallback.particles;
-        coverAccentStops = fallback.stops;
-      }
-    };
-    img.src = src;
-    return () => { cancelled = true; };
-  });
 
   function nowPlayingDismissGesture(node: HTMLElement) {
     let active = false;
@@ -1478,9 +1436,7 @@
     pendingSlideDir = null;
     artTransition = 'none';
     const artRect = refs?.artEl?.getBoundingClientRect() ?? null;
-    const artRadius = refs?.artEl ? getComputedStyle(refs.artEl).borderRadius : '12px';
     const playRect = refs?.playEl?.getBoundingClientRect() ?? null;
-    const playRadius = refs?.playEl ? getComputedStyle(refs.playEl).borderRadius : '50%';
 
     settings = false;
     nowPlayingOpen = true;
@@ -1495,10 +1451,10 @@
 
     if (motionReduced || documentHidden) return;
     if (artRect && nowPlayingArtEl) {
-      animateSharedRect(artRect, nowPlayingArtEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: artRadius });
+      animateSharedRect(artRect, nowPlayingArtEl, { duration: MOTION_DURATION.player, easing: EASING.standard });
     }
     if (playRect && nowPlayingPlayEl) {
-      animateSharedRect(playRect, nowPlayingPlayEl, { duration: MOTION_DURATION.player, easing: EASING.standard, sourceBorderRadius: playRadius });
+      animateSharedRect(playRect, nowPlayingPlayEl, { duration: MOTION_DURATION.player, easing: EASING.standard });
     }
   }
 
@@ -1528,6 +1484,9 @@
       if (revision !== favoriteRevision) return;
       songs = append ? [...songs, ...page] : page;
       moreSongs = page.length === 100;
+      if (!append && tab === 'Library' && libraryCategory === 'Songs') {
+        contentElement?.scrollTo({ top: 0, behavior: 'auto' });
+      }
       if (songs.length > 0 && !initialScanDone) {
         markInitialScanComplete();
       }
@@ -1824,6 +1783,7 @@
     onboardingError = '';
     try {
       const count = await scanLibrary();
+      if (count > 0) clearArtworkCache();
       await Promise.allSettled([loadSongs(), loadRecentlyPlayed(), loadStats()]);
       if (nativeAudioAvailable) {
         albums = await getAlbums().catch(() => albums);
@@ -1861,6 +1821,7 @@
     try {
       const count = await scanFolder();
       if (count === null || count === undefined) return;
+      clearArtworkCache();
       await Promise.allSettled([loadSongs(), loadFolderSources(), loadRecentlyPlayed(), loadStats()]);
       if (nativeAudioAvailable) {
         albums = await getAlbums().catch(() => albums);
@@ -1891,6 +1852,7 @@
     folderSourceMessage = '';
     try {
       const count = await rescanRegisteredFolders();
+      clearArtworkCache();
       await Promise.allSettled([loadSongs(), loadFolderSources(), loadStats(), loadRecentlyPlayed()]);
       folderSourceMessage = `Rescanned folders (${count} songs indexed).`;
     } catch (error) {
@@ -1907,6 +1869,7 @@
     folderSourceMessage = '';
     try {
       const res = await removeFolderSource(source.id);
+      clearArtworkCache();
       folderSources = await getFolderSources();
       await Promise.allSettled([loadSongs(), loadStats(), loadRecentlyPlayed()]);
       folderSourceMessage = res.grantCleanup.deferredCount > 0
@@ -1934,6 +1897,8 @@
     if (!nativeAudioAvailable || !window.confirm('Reset library index and re-scan your device music?')) return;
     try {
       await rebuildLibraryIndex();
+      clearArtworkCache();
+      paletteCache.clear();
       songs = [];
       albums = [];
       artists = [];
@@ -2204,7 +2169,7 @@
 
   // Favorite, Queue, Add to Playlist, Track Details & Delete
   async function favoriteSong(song: LibraryTrack) {
-    if (favoritePending.includes(song.id)) return;
+    if (favoritePendingSet.has(song.id)) return;
     const nextVal = !song.favorite;
     const updateList = (arr: LibraryTrack[]) => arr.map(t => t.id === song.id ? { ...t, favorite: nextVal } : t);
     songs = updateList(songs);
@@ -2212,13 +2177,13 @@
     collectionTracks = updateList(collectionTracks);
     searchResults = updateList(searchResults);
     if (!nativeAudioAvailable) return;
-    favoritePending = [...favoritePending, song.id];
+    favoritePendingSet.add(song.id);
     try {
       await setFavorite(song.id, nextVal);
     } catch (error) {
       playerError = String(error);
     } finally {
-      favoritePending = favoritePending.filter(id => id !== song.id);
+      favoritePendingSet.delete(song.id);
     }
   }
 
@@ -2529,6 +2494,7 @@
         return;
       }
       await deleteTrackFromDevice(target.id);
+      evictArtworkCacheKey(target.id);
       songs = songs.filter(t => t.id !== target.id);
       recentlyPlayed = recentlyPlayed.filter(t => t.id !== target.id);
       collectionTracks = collectionTracks.filter(t => t.id !== target.id);
@@ -2603,8 +2569,7 @@
     }));
   }
 
-  function eqCurvePath(bands: number[]) {
-    const pts = eqPoints(bands);
+  function eqCurvePath(pts: { x: number; y: number }[]) {
     if (!pts.length) return '';
     let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -2621,10 +2586,9 @@
     return d;
   }
 
-  function eqAreaPath(bands: number[]) {
-    const pts = eqPoints(bands);
+  function eqAreaPath(pts: { x: number; y: number }[]) {
     if (!pts.length) return '';
-    return `${eqCurvePath(bands)} L ${pts[pts.length - 1].x.toFixed(1)} 84 L ${pts[0].x.toFixed(1)} 84 Z`;
+    return `${eqCurvePath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} 84 L ${pts[0].x.toFixed(1)} 84 Z`;
   }
 
   let activeEqFaderIndex: number | null = null;
@@ -2924,7 +2888,9 @@
 
   type SelectionKind = 'songs' | 'albums' | 'artists' | 'playlists';
   let selectionKind = $state<SelectionKind | null>(null);
-  let selectedIds = $state<string[]>([]);
+  const selectedIds = new SvelteSet<string>();
+  const EMPTY_STRING_SET = new Set<string>();
+  const selectedSongIdSet = $derived(selectionKind === 'songs' ? selectedIds : EMPTY_STRING_SET);
   let selectionMenuOpen = $state(false);
   let selectionBusy = $state(false);
   let batchDeleteConfirmOpen = $state(false);
@@ -2934,13 +2900,14 @@
   }
 
   function isSelected(kind: SelectionKind, key: string): boolean {
-    return selectionKind === kind && selectedIds.includes(key);
+    return selectionKind === kind && selectedIds.has(key);
   }
 
   function enterSelection(kind: SelectionKind, key: string) {
     triggerHaptic(15);
     selectionKind = kind;
-    selectedIds = [key];
+    selectedIds.clear();
+    selectedIds.add(key);
     selectionMenuOpen = false;
   }
 
@@ -2949,18 +2916,17 @@
       enterSelection(kind, key);
       return;
     }
-    if (selectedIds.includes(key)) {
-      const next = selectedIds.filter(item => item !== key);
-      if (!next.length) clearSelection();
-      else selectedIds = next;
+    if (selectedIds.has(key)) {
+      selectedIds.delete(key);
+      if (selectedIds.size === 0) clearSelection();
     } else {
-      selectedIds = [...selectedIds, key];
+      selectedIds.add(key);
     }
   }
 
   function clearSelection() {
     selectionKind = null;
-    selectedIds = [];
+    selectedIds.clear();
     selectionMenuOpen = false;
     selectionBusy = false;
     batchDeleteConfirmOpen = false;
@@ -2987,7 +2953,7 @@
 
   const allCurrentSelected = $derived.by(() => {
     const keys = currentSelectableKeys();
-    return keys.length > 0 && keys.every(k => selectedIds.includes(k));
+    return keys.length > 0 && keys.every(k => selectedIds.has(k));
   });
 
   function selectAllCurrent() {
@@ -2996,7 +2962,8 @@
     if (allCurrentSelected) {
       clearSelection();
     } else {
-      selectedIds = keys;
+      selectedIds.clear();
+      for (const k of keys) selectedIds.add(k);
     }
   }
 
@@ -3010,9 +2977,9 @@
   });
 
   async function resolveSelectedTrackIds(): Promise<number[]> {
-    if (!selectionKind || !selectedIds.length) return [];
+    if (!selectionKind || !selectedIds.size) return [];
     if (selectionKind === 'songs') {
-      return selectedIds.map(Number).filter(n => Number.isFinite(n));
+      return Array.from(selectedIds, Number).filter(n => Number.isFinite(n));
     }
     const ids: number[] = [];
     const seen = new Set<number>();
@@ -3051,7 +3018,7 @@
   }
 
   async function handleSelectionPlay(shuffle = false) {
-    if (selectionBusy || !selectedIds.length) return;
+    if (selectionBusy || !selectedIds.size) return;
     selectionBusy = true;
     try {
       const trackIds = await resolveSelectedTrackIds();
@@ -3076,7 +3043,7 @@
   }
 
   async function handleSelectionQueue(playNext: boolean) {
-    if (selectionBusy || !selectedIds.length || !nativeAudioAvailable) return;
+    if (selectionBusy || !selectedIds.size || !nativeAudioAvailable) return;
     selectionBusy = true;
     try {
       const trackIds = await resolveSelectedTrackIds();
@@ -3093,7 +3060,7 @@
   }
 
   async function handleSelectionAddToPlaylist() {
-    if (selectionBusy || !selectedIds.length) return;
+    if (selectionBusy || !selectedIds.size) return;
     selectionBusy = true;
     try {
       const trackIds = await resolveSelectedTrackIds();
@@ -3110,11 +3077,11 @@
   }
 
   async function handleSelectionFavorite(favorite: boolean) {
-    if (selectionBusy || selectionKind !== 'songs' || !selectedIds.length) return;
+    if (selectionBusy || selectionKind !== 'songs' || !selectedIds.size) return;
     selectionBusy = true;
     selectionMenuOpen = false;
     try {
-      const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+      const ids = Array.from(selectedIds, Number).filter(n => Number.isFinite(n));
       for (const id of ids) {
         if (nativeAudioAvailable) await setFavorite(id, favorite);
       }
@@ -3134,13 +3101,16 @@
   }
 
   async function confirmBatchDelete() {
-    if (selectionBusy || !selectedIds.length) return;
+    if (selectionBusy || !selectedIds.size) return;
     selectionBusy = true;
     try {
       if (selectionKind === 'songs') {
-        const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+        const ids = Array.from(selectedIds, Number).filter(n => Number.isFinite(n));
         for (const id of ids) {
-          if (nativeAudioAvailable) await deleteTrackFromDevice(id);
+          if (nativeAudioAvailable) {
+            await deleteTrackFromDevice(id);
+            evictArtworkCacheKey(id);
+          }
         }
         const idSet = new Set(ids);
         songs = songs.filter(t => !idSet.has(t.id));
@@ -3149,7 +3119,7 @@
         searchResults = searchResults.filter(t => !idSet.has(t.id));
         showQueueNotice(`Deleted ${ids.length} ${ids.length === 1 ? 'song' : 'songs'}.`);
       } else if (selectionKind === 'playlists') {
-        const ids = selectedIds.map(Number).filter(n => Number.isFinite(n));
+        const ids = Array.from(selectedIds, Number).filter(n => Number.isFinite(n));
         for (const id of ids) {
           await deletePlaylist(id);
         }
@@ -3232,9 +3202,21 @@
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && handleBackAction()) e.preventDefault();
     };
+    let unmounted = false;
+    let secondaryStartupDone = false;
+    const runSecondaryStartup = () => {
+      if (unmounted || secondaryStartupDone || documentHidden || !nativeAudioAvailable) return;
+      secondaryStartupDone = true;
+      void loadStats();
+      void refreshPlaylists().catch(() => {});
+      void getAlbums().then(res => { albums = res; moreAlbums = res.length === 100; }).catch(() => {});
+      void syncPlaybackHistory().catch(() => {});
+    };
+
     const onVisibilityChange = () => {
       documentHidden = document.hidden;
       if (!document.hidden && nativeAudioAvailable) {
+        if (!secondaryStartupDone) runSecondaryStartup();
         void syncPlaybackHistory().catch(() => {}).then(() => refreshPlayback(true));
         void runBackgroundStorageSync();
       }
@@ -3280,15 +3262,24 @@
       };
     }
 
+    // Critical startup path: active playback & primary song list first
     void loadAudioLabPreference();
     void loadPlaylistCoverPreferences();
-    void syncFolderGrants().catch(() => {});
-    void loadSongs().then(() => runBackgroundStorageSync(true));
+    void loadSongs();
     void loadRecentlyPlayed();
-    void getAlbums().then(res => { albums = res; moreAlbums = res.length === 100; }).catch(() => {});
-    void loadStats();
-    void refreshPlaylists().catch(() => {});
-    void syncPlaybackHistory().catch(() => {}).then(() => refreshPlayback(true));
+    void refreshPlayback(true);
+
+    // Secondary collections & history deferred past first paint
+    const secondaryStartupTimer = window.setTimeout(() => {
+      runSecondaryStartup();
+    }, 180);
+
+    // Background MediaStore & SAF grant reconciliation deferred after interaction settles
+    const backgroundSyncTimer = window.setTimeout(() => {
+      if (unmounted || documentHidden) return;
+      void syncFolderGrants().catch(() => {});
+      void runBackgroundStorageSync(true);
+    }, 1200);
 
     let playbackPollTimer: number | null = null;
     const schedulePlaybackPoll = () => {
@@ -3308,6 +3299,9 @@
     }, 30000);
 
     return () => {
+      unmounted = true;
+      window.clearTimeout(secondaryStartupTimer);
+      window.clearTimeout(backgroundSyncTimer);
       if (playbackPollTimer !== null) {
         window.clearTimeout(playbackPollTimer);
         playbackPollTimer = null;
@@ -3467,18 +3461,19 @@
                 <span class="switch-knob"></span>
               </span>
             </button>
-            <button
-              type="button"
-              class="toggle-row"
-              onclick={toggleThemeMode}
-            >
+            <div class="toggle-row">
               <div>
-                <strong>light mode</strong>
+                <strong>dark mode</strong>
               </div>
-              <span class="switch" class:on={themeMode === 'light'} role="switch" aria-checked={themeMode === 'light'}>
-                <span class="switch-knob"></span>
-              </span>
-            </button>
+              <LiquidThemeToggle
+                size={34}
+                checked={themeMode === 'dark'}
+                tone={themeMode}
+                {motionReduced}
+                label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                onCheckedChange={(isDark) => setThemeMode(isDark ? 'dark' : 'light')}
+              />
+            </div>
             <button
               type="button"
               class="toggle-row"
@@ -3527,6 +3522,7 @@
         </div>
 
       {:else if settingsPage === 'playback'}
+        {@const eqPts = eqPoints(audioLabBands)}
         <section class="settings-section">
           <div class="setting-card eq-card">
             <button
@@ -3556,9 +3552,9 @@
                   <line x1="12" y1="14" x2="308" y2="14" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
                   <line x1="12" y1="44" x2="308" y2="44" stroke="rgba(255, 255, 255, 0.2)" stroke-width="1" stroke-dasharray="3 4" />
                   <line x1="12" y1="74" x2="308" y2="74" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
-                  <path d={eqAreaPath(audioLabBands)} fill="url(#eqAreaGrad)" />
-                  <path d={eqCurvePath(audioLabBands)} fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
-                  {#each eqPoints(audioLabBands) as pt, i (i)}
+                  <path d={eqAreaPath(eqPts)} fill="url(#eqAreaGrad)" />
+                  <path d={eqCurvePath(eqPts)} fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+                  {#each eqPts as pt, i (i)}
                     <circle cx={pt.x} cy={pt.y} r="3.5" fill="#FFFFFF" stroke="#241826" stroke-width="1.5" />
                   {/each}
                 </svg>
@@ -3747,18 +3743,14 @@
         <header class="home-header">
           <MoteLogo size={32} showWordmark wordmarkSize={18} />
           <div class="header-actions">
-            <button
-              type="button"
-              class="icon-button-ghost"
-              aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              onclick={toggleThemeMode}
-            >
-              {#if themeMode === 'light'}
-                <Moon size={20} weight="regular" />
-              {:else}
-                <Sun size={20} weight="regular" />
-              {/if}
-            </button>
+            <LiquidThemeToggle
+              size={30}
+              checked={themeMode === 'dark'}
+              tone={themeMode}
+              {motionReduced}
+              label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              onCheckedChange={(isDark) => setThemeMode(isDark ? 'dark' : 'light')}
+            />
             <button
               type="button"
               class="icon-button-ghost"
@@ -3831,7 +3823,9 @@
           >
             <div class="cobalt-card-top">
               <span>{playback?.hasTrack ? 'Now playing' : 'Continue listening'}</span>
-              <CaretRight size={16} weight="regular" />
+              <span class="bento-circle-badge" aria-hidden="true">
+                <CaretRight size={15} weight="bold" />
+              </span>
             </div>
             <div class="cobalt-card-mid">
               <DotMatrixText
@@ -3863,7 +3857,9 @@
                   class="entry-point-tile"
                   onclick={() => void shuffleAllSongs()}
                 >
-                  <Shuffle size={17} weight="regular" />
+                  <span class="entry-point-icon" aria-hidden="true">
+                    <Shuffle size={15} weight="regular" />
+                  </span>
                   <strong>Shuffle</strong>
                   <small>All tracks</small>
                 </button>
@@ -3877,7 +3873,9 @@
                     void openLibraryCategory('Songs', false);
                   }}
                 >
-                  <Heart size={17} weight="regular" />
+                  <span class="entry-point-icon" aria-hidden="true">
+                    <Heart size={15} weight="regular" />
+                  </span>
                   <strong>Favorites</strong>
                   <small>{heroFavoritesCount} liked</small>
                 </button>
@@ -3886,7 +3884,9 @@
                   class="entry-point-tile"
                   onclick={openQueue}
                 >
-                  <Queue size={17} weight="regular" />
+                  <span class="entry-point-icon" aria-hidden="true">
+                    <Queue size={15} weight="regular" />
+                  </span>
                   <strong>Queue</strong>
                   <small>{playback?.queueCount ?? 0} queued</small>
                 </button>
@@ -4041,12 +4041,12 @@
                 {#each homeRecentTracks as song (song.id)}
                   <SongRow
                     {song}
-                    active={isCurrentTrack(song)}
-                    isPlaying={playback?.playing ?? false}
-                    pending={favoritePending.includes(song.id)}
+                    active={activeTrackId === song.id}
+                    isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                    pending={favoritePendingSet.has(song.id)}
                     queuePending={queueAdding}
                     selectionMode={selectionKind === 'songs'}
-                    selected={isSelected('songs', String(song.id))}
+                    selected={selectedSongIdSet.has(String(song.id))}
                     onLongPress={() => enterSelection('songs', String(song.id))}
                     onPlay={(id) => selectionKind === 'songs'
                       ? toggleSelection('songs', String(id))
@@ -4145,18 +4145,14 @@
               <h1>library</h1>
             </div>
             <div class="header-actions">
-              <button
-                type="button"
-                class="icon-button-ghost"
-                aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-                onclick={toggleThemeMode}
-              >
-                {#if themeMode === 'light'}
-                  <Moon size={20} weight="regular" />
-                {:else}
-                  <Sun size={20} weight="regular" />
-                {/if}
-              </button>
+              <LiquidThemeToggle
+                size={30}
+                checked={themeMode === 'dark'}
+                tone={themeMode}
+                {motionReduced}
+                label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                onCheckedChange={(isDark) => setThemeMode(isDark ? 'dark' : 'light')}
+              />
               <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
                 <DotsThreeVertical size={22} weight="bold" />
               </button>
@@ -4165,44 +4161,60 @@
 
           <div class="library-hub-grid" role="list">
             <button type="button" class="library-tile tile-sage" onclick={() => openLibraryCategory('Songs')}>
+              <span class="library-tile-bg-icon" aria-hidden="true">
+                <MusicNote size={108} weight="regular" />
+              </span>
               <span class="library-tile-head">
-                <MusicNote size={16} weight="regular" />
                 <span>Songs</span>
               </span>
-              <div class="library-tile-dotcount">
-                <DotMatrixText value={libraryStatsData?.trackCount ?? songs.length} height={24} color="#FFFFFF" unit="°" />
+              <div class="library-tile-metric">
+                <div class="library-tile-dotcount">
+                  <DotMatrixText value={libraryStatsData?.trackCount ?? songs.length} height={28} color="#FFFFFF" unit="°" />
+                </div>
+                <span class="library-tile-sub">All tracks indexed</span>
               </div>
-              <span class="library-tile-sub">All tracks indexed</span>
             </button>
             <button type="button" class="library-tile tile-cobalt" onclick={() => openLibraryCategory('Albums')}>
+              <span class="library-tile-bg-icon" aria-hidden="true">
+                <VinylRecord size={108} weight="regular" />
+              </span>
               <span class="library-tile-head">
-                <VinylRecord size={16} weight="regular" />
                 <span>Albums</span>
               </span>
-              <div class="library-tile-dotcount">
-                <DotMatrixText value={derivedAlbumCount} height={24} color="#FFFFFF" unit="°" />
+              <div class="library-tile-metric">
+                <div class="library-tile-dotcount">
+                  <DotMatrixText value={derivedAlbumCount} height={28} color="#FFFFFF" unit="°" />
+                </div>
+                <span class="library-tile-sub">Full releases</span>
               </div>
-              <span class="library-tile-sub">Full releases</span>
             </button>
             <button type="button" class="library-tile tile-amber" onclick={() => openLibraryCategory('Artists')}>
+              <span class="library-tile-bg-icon" aria-hidden="true">
+                <User size={108} weight="regular" />
+              </span>
               <span class="library-tile-head">
-                <User size={16} weight="regular" />
                 <span>Artists</span>
               </span>
-              <div class="library-tile-dotcount">
-                <DotMatrixText value={derivedArtistCount} height={24} color="#FFFFFF" unit="°" />
+              <div class="library-tile-metric">
+                <div class="library-tile-dotcount">
+                  <DotMatrixText value={derivedArtistCount} height={28} color="#FFFFFF" unit="°" />
+                </div>
+                <span class="library-tile-sub">Performers</span>
               </div>
-              <span class="library-tile-sub">Performers</span>
             </button>
             <button type="button" class="library-tile tile-plum" onclick={() => openLibraryCategory('Playlists')}>
+              <span class="library-tile-bg-icon" aria-hidden="true">
+                <PlaylistIcon size={108} weight="regular" />
+              </span>
               <span class="library-tile-head">
-                <PlaylistIcon size={16} weight="regular" />
                 <span>Playlists</span>
               </span>
-              <div class="library-tile-dotcount">
-                <DotMatrixText value={playlists.length} height={24} color="#FFFFFF" unit="°" />
+              <div class="library-tile-metric">
+                <div class="library-tile-dotcount">
+                  <DotMatrixText value={playlists.length} height={28} color="#FFFFFF" unit="°" />
+                </div>
+                <span class="library-tile-sub">Custom mixes</span>
               </div>
-              <span class="library-tile-sub">Custom mixes</span>
             </button>
           </div>
 
@@ -4222,9 +4234,9 @@
                 {#each recentlyPlayed.slice(0, 8) as song (song.id)}
                   <SongRow
                     {song}
-                    active={isCurrentTrack(song)}
-                    isPlaying={playback?.playing ?? false}
-                    pending={favoritePending.includes(song.id)}
+                    active={activeTrackId === song.id}
+                    isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                    pending={favoritePendingSet.has(song.id)}
                     queuePending={queueAdding}
                     onPlay={(id) => playSong(id, recentlyPlayed)}
                     onFavorite={favoriteSong}
@@ -4241,9 +4253,9 @@
                 {#each songs.slice(0, 8) as song (song.id)}
                   <SongRow
                     {song}
-                    active={isCurrentTrack(song)}
-                    isPlaying={playback?.playing ?? false}
-                    pending={favoritePending.includes(song.id)}
+                    active={activeTrackId === song.id}
+                    isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                    pending={favoritePendingSet.has(song.id)}
                     queuePending={queueAdding}
                     onPlay={(id) => playSong(id, songs)}
                     onFavorite={favoriteSong}
@@ -4448,18 +4460,14 @@
                   {/if}
                 </div>
               {/if}
-              <button
-                type="button"
-                class="icon-button-ghost"
-                aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-                onclick={toggleThemeMode}
-              >
-                {#if themeMode === 'light'}
-                  <Moon size={20} weight="regular" />
-                {:else}
-                  <Sun size={20} weight="regular" />
-                {/if}
-              </button>
+              <LiquidThemeToggle
+                size={30}
+                checked={themeMode === 'dark'}
+                tone={themeMode}
+                {motionReduced}
+                label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                onCheckedChange={(isDark) => setThemeMode(isDark ? 'dark' : 'light')}
+              />
               <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => menuSheetOpen = true}>
                 <DotsThreeVertical size={22} weight="bold" />
               </button>
@@ -4493,27 +4501,26 @@
             <div class="library-section-fade">
               {#if libraryCategory === 'Songs'}
                 {#if displayedSongs.length}
-                  <div class="song-list">
-                    {#each displayedSongs as song (song.id)}
-                      <SongRow
-                        {song}
-                        active={isCurrentTrack(song)}
-                        isPlaying={playback?.playing ?? false}
-                        pending={favoritePending.includes(song.id)}
-                        queuePending={queueAdding}
-                        selectionMode={selectionKind === 'songs'}
-                        selected={isSelected('songs', String(song.id))}
-                        onLongPress={() => enterSelection('songs', String(song.id))}
-                        onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playSong(id, displayedSongs)}
-                        onFavorite={favoriteSong}
-                        onAdd={openAddToPlaylist}
-                        onQueue={(s) => addSongToQueue(s, false)}
-                        onQueueNext={(s) => addSongToQueue(s, true)}
-                        onDetails={openTrackDetails}
-                        onDelete={(s) => deleteTargetTrack = s}
-                      />
-                    {/each}
-                  </div>
+                  <VirtualSongList
+                    songs={displayedSongs}
+                    scrollElement={contentElement}
+                    {activeTrackId}
+                    isPlaying={isPlaybackPlaying}
+                    {favoritePendingSet}
+                    queuePending={queueAdding}
+                    selectionMode={selectionKind === 'songs'}
+                    selectedIdSet={selectedSongIdSet}
+                    overscan={8}
+                    rowHeight={60}
+                    onLongPress={(song) => enterSelection('songs', String(song.id))}
+                    onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playSong(id, displayedSongs)}
+                    onFavorite={favoriteSong}
+                    onAdd={openAddToPlaylist}
+                    onQueue={(s) => addSongToQueue(s, false)}
+                    onQueueNext={(s) => addSongToQueue(s, true)}
+                    onDetails={openTrackDetails}
+                    onDelete={(s) => deleteTargetTrack = s}
+                  />
                   {#if moreSongs && songSortChoice !== 'played'}
                     <button type="button" class="secondary-btn load-more" disabled={libraryBusy} onclick={() => loadSongs(true)}>
                       load more songs
@@ -4579,12 +4586,12 @@
                       <SongRow
                         {song}
                         indexLabel={String(song.trackNumber ?? i + 1)}
-                        active={isCurrentTrack(song)}
-                        isPlaying={playback?.playing ?? false}
-                        pending={favoritePending.includes(song.id)}
+                        active={activeTrackId === song.id}
+                        isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                        pending={favoritePendingSet.has(song.id)}
                         queuePending={queueAdding}
                         selectionMode={selectionKind === 'songs'}
-                        selected={isSelected('songs', String(song.id))}
+                        selected={selectedSongIdSet.has(String(song.id))}
                         onLongPress={() => enterSelection('songs', String(song.id))}
                         onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playCollectionTrack(id)}
                         onFavorite={favoriteSong}
@@ -4671,12 +4678,12 @@
                     {#each collectionTracks as song (song.id)}
                       <SongRow
                         {song}
-                        active={isCurrentTrack(song)}
-                        isPlaying={playback?.playing ?? false}
-                        pending={favoritePending.includes(song.id)}
+                        active={activeTrackId === song.id}
+                        isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                        pending={favoritePendingSet.has(song.id)}
                         queuePending={queueAdding}
                         selectionMode={selectionKind === 'songs'}
-                        selected={isSelected('songs', String(song.id))}
+                        selected={selectedSongIdSet.has(String(song.id))}
                         onLongPress={() => enterSelection('songs', String(song.id))}
                         onPlay={(id) => selectionKind === 'songs' ? toggleSelection('songs', String(id)) : playCollectionTrack(id)}
                         onFavorite={favoriteSong}
@@ -4694,7 +4701,7 @@
                       artists={displayedArtists}
                       alphabetical={artistSort === 'name'}
                       selectionMode={selectionKind === 'artists'}
-                      selectedKeys={selectionKind === 'artists' ? selectedIds : []}
+                      selectedKeys={selectionKind === 'artists' ? Array.from(selectedIds) : []}
                       onLongPress={(artist) => enterSelection('artists', artist.name)}
                       onSelect={(artist) => selectionKind === 'artists' ? toggleSelection('artists', artist.name) : openArtist(artist)}
                     />
@@ -4872,18 +4879,14 @@
             <h1>search</h1>
           </div>
           <div class="header-actions">
-            <button
-              type="button"
-              class="icon-button-ghost"
-              aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              onclick={toggleThemeMode}
-            >
-              {#if themeMode === 'light'}
-                <Moon size={20} weight="regular" />
-              {:else}
-                <Sun size={20} weight="regular" />
-              {/if}
-            </button>
+            <LiquidThemeToggle
+              size={30}
+              checked={themeMode === 'dark'}
+              tone={themeMode}
+              {motionReduced}
+              label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              onCheckedChange={(isDark) => setThemeMode(isDark ? 'dark' : 'light')}
+            />
             <button type="button" class="icon-button-ghost" aria-label="Search options" onclick={() => menuSheetOpen = true}>
               <DotsThreeVertical size={22} weight="bold" />
             </button>
@@ -4999,12 +5002,12 @@
                   {#each searchResults as song (song.id)}
                     <SongRow
                       {song}
-                      active={isCurrentTrack(song)}
-                      isPlaying={playback?.playing ?? false}
-                      pending={favoritePending.includes(song.id)}
+                      active={activeTrackId === song.id}
+                      isPlaying={activeTrackId === song.id && isPlaybackPlaying}
+                      pending={favoritePendingSet.has(song.id)}
                       queuePending={queueAdding}
                       selectionMode={selectionKind === 'songs'}
-                      selected={isSelected('songs', String(song.id))}
+                      selected={selectedSongIdSet.has(String(song.id))}
                       onLongPress={() => enterSelection('songs', String(song.id))}
                       onPlay={(id) => {
                         if (selectionKind === 'songs') {
@@ -5079,7 +5082,7 @@
         <button type="button" class="icon-button-ghost" aria-label="Exit selection" onclick={clearSelection}>
           <X size={20} weight="regular" />
         </button>
-        <strong>{selectedIds.length} selected</strong>
+        <strong>{selectedIds.size} selected</strong>
       </div>
       <button type="button" class="text-action" onclick={selectAllCurrent}>
         {allCurrentSelected ? 'deselect all' : 'select all'}
@@ -5153,7 +5156,7 @@
       {/if}
 
       {#if !settings && (!nowPlayingOpen || nowPlayingClosing)}
-        <BottomNavigation activeTab={tab} onSelect={switchTab} />
+        <BottomNavigation activeTab={tab} tone={themeMode} {motionReduced} onSelect={switchTab} />
       {/if}
     </div>
   {/if}
@@ -5195,9 +5198,9 @@
     use:nowPlayingDismissGesture
   >
     <div class="now-playing-backdrop" aria-hidden="true">
-      {#if playerArtwork}
+      {#if playerBackdropArtwork}
         {#key playback.artworkKey}
-          <img class="now-playing-backdrop-img" src={playerArtwork} alt="" />
+          <img class="now-playing-backdrop-img" src={playerBackdropArtwork} alt="" />
         {/key}
       {:else}
         <div class="now-playing-backdrop-fallback"></div>
@@ -5323,7 +5326,7 @@
               type="button"
               class="now-playing-fav-btn"
               class:is-favorite={currentPlayingLibraryTrack.favorite}
-              disabled={favoritePending.includes(currentPlayingLibraryTrack.id)}
+              disabled={favoritePendingSet.has(currentPlayingLibraryTrack.id)}
               aria-label={currentPlayingLibraryTrack.favorite ? 'Remove from favorites' : 'Add to favorites'}
               aria-pressed={currentPlayingLibraryTrack.favorite}
               onclick={() => currentPlayingLibraryTrack && favoriteSong(currentPlayingLibraryTrack)}
@@ -5336,9 +5339,9 @@
         </div>
 
         <ProgressBar
-          positionMs={playback.positionMs}
-          durationMs={playback.durationMs}
-          playing={playback.playing}
+          positionMs={playbackPositionMs}
+          durationMs={playbackDurationMs}
+          playing={isPlaybackPlaying}
           active={nowPlayingOpen && !documentHidden}
           disabled={!playback.hasTrack}
           motionReduced={motionReduced}
@@ -5754,7 +5757,7 @@
     >
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
-        <h2>{selectedIds.length} {selectedIds.length === 1 ? 'song' : 'songs'}</h2>
+        <h2>{selectedIds.size} {selectedIds.size === 1 ? 'song' : 'songs'}</h2>
         <button type="button" class="icon-button-ghost" aria-label="Close" onclick={() => selectionMenuOpen = false}><X size={20} weight="regular" /></button>
       </div>
       <div class="menu-list">
@@ -5797,7 +5800,7 @@
         <h2>delete {selectionKind === 'playlists' ? 'playlists' : 'tracks'}</h2>
       </div>
       <p class="inline-message" style="margin-top:0;">
-        delete <strong>{selectedIds.length}</strong> selected {selectionKind === 'playlists' ? (selectedIds.length === 1 ? 'playlist' : 'playlists') : (selectedIds.length === 1 ? 'song' : 'songs')}?
+        delete <strong>{selectedIds.size}</strong> selected {selectionKind === 'playlists' ? (selectedIds.size === 1 ? 'playlist' : 'playlists') : (selectedIds.size === 1 ? 'song' : 'songs')}?
       </p>
       <div style="display:flex;gap:10px;margin-top:16px;">
         <button type="button" class="secondary-btn" style="flex:1;" disabled={selectionBusy} onclick={() => batchDeleteConfirmOpen = false}>cancel</button>

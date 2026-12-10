@@ -82,22 +82,17 @@ export function animateSharedRect(
 
   const duration = options?.duration ?? MOTION_DURATION.player;
   const easing = options?.easing ?? EASING.standard;
-  const sourceBorderRadius = options?.sourceBorderRadius ?? (
-    sourceIsElement ? window.getComputedStyle(source as HTMLElement).borderRadius : '14px'
-  );
 
   const animation = targetEl.animate(
     [
       {
         transformOrigin: 'top left',
         transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`,
-        borderRadius: sourceBorderRadius || '14px',
         opacity: 0.9,
       },
       {
         transformOrigin: 'top left',
         transform: 'translate3d(0, 0, 0) scale(1, 1)',
-        borderRadius: window.getComputedStyle(targetEl).borderRadius || '14px',
         opacity: 1,
       },
     ],

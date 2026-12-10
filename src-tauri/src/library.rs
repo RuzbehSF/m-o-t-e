@@ -1,5 +1,5 @@
 //! Rust-owned local library storage. A scan must be complete before it is committed.
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, time::Duration};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
@@ -300,22 +300,36 @@ pub struct LibraryDb {
 }
 
 impl LibraryDb {
+    fn configure_runtime_pragmas(connection: &Connection, read_only: bool) {
+        let _ = connection.pragma_update(None, "temp_store", "MEMORY");
+        let _ = connection.pragma_update(None, "cache_size", -8000i64);
+        if read_only {
+            let _ = connection.pragma_update(None, "query_only", "ON");
+        } else {
+            let _ = connection.pragma_update(None, "synchronous", "NORMAL");
+        }
+    }
+
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         Self::from_connection(Connection::open(path)?)
+    }
+
+    /// Open a dedicated read-only connection configured for WAL concurrent reads.
+    pub fn open_read_only(path: &Path) -> rusqlite::Result<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = Connection::open_with_flags(path, flags)?;
+        connection.busy_timeout(Duration::from_secs(5))?;
+        let version: i64 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version != SCHEMA_VERSION {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        Self::configure_runtime_pragmas(&connection, true);
+        Ok(Self { connection })
     }
 
     fn from_connection(mut connection: Connection) -> rusqlite::Result<Self> {
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
-        let version: i64 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if version > SCHEMA_VERSION {
-            return Err(rusqlite::Error::InvalidQuery);
-        }
-        if version == SCHEMA_VERSION {
-            let _ = connection.pragma_update(None, "synchronous", "NORMAL");
-            return Ok(Self { connection });
-        }
-        // Enable WAL outside the migration transaction when initializing or upgrading a writable file DB.
         if !connection
             .is_readonly(rusqlite::MAIN_DB)
             .unwrap_or(false)
@@ -328,7 +342,14 @@ impl LibraryDb {
                 let _ = connection.pragma(None, "journal_mode", "WAL", |_| Ok(()));
             }
         }
-        let _ = connection.pragma_update(None, "synchronous", "NORMAL");
+        let version: i64 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        if version == SCHEMA_VERSION {
+            Self::configure_runtime_pragmas(&connection, false);
+            return Ok(Self { connection });
+        }
         // Recheck under the write lock: another connection may have migrated first.
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = transaction.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -4204,5 +4225,40 @@ mod tests {
         let artists = db.search_artists("amy gamma", 10).unwrap();
         assert_eq!(artists.len(), 1);
         assert_eq!(artists[0].name, "Amy");
+    }
+
+    #[test]
+    fn read_only_connection_reads_wal_snapshot_and_blocks_writes() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("mote-ro-test-{nonce}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("library.sqlite");
+
+        {
+            let mut writer = LibraryDb::open(&db_path).unwrap();
+            let t = track("content://ro1", "Parallel Track");
+            writer.merge_scan("src1", "Device", &[t]).unwrap();
+
+            let reader = LibraryDb::open_read_only(&db_path).unwrap();
+            let listed = reader.list_tracks(10, 0, false).unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].title, "Parallel Track");
+
+            let write_attempt = reader
+                .connection
+                .execute("INSERT INTO favorites(track_id, created_at) VALUES (1, 1)", []);
+            assert!(write_attempt.is_err());
+
+            // Committed writer updates are visible to open read-only connections under WAL.
+            let t2 = track("content://ro2", "Committed After Reader Open");
+            writer.merge_scan("src1", "Device", &[track("content://ro1", "Parallel Track"), t2]).unwrap();
+            let updated = reader.list_tracks(10, 0, false).unwrap();
+            assert_eq!(updated.len(), 2);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

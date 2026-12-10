@@ -16,9 +16,10 @@
 
   /* Layout & Glass Geometry */
   --mote-gutter: 24px;
-  --mote-radius-sm: 16px;
-  --mote-radius: 22px;
-  --mote-radius-lg: 28px;
+  --mote-radius-sm: 18px;
+  --mote-radius: 26px;
+  --mote-radius-lg: 34px;
+  --mote-radius-xl: 38px;
 
   /* MOTE Motion Design Tokens */
   --mote-duration-tap: 120ms;

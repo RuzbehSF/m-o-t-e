@@ -1,0 +1,685 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+
+  let {
+    checked = false,
+    onCheckedChange,
+    tone = 'light',
+    size = 34,
+    disabled = false,
+    motionReduced = false,
+    label = 'Dark mode',
+    className = '',
+  }: {
+    checked?: boolean;
+    onCheckedChange?: (checked: boolean) => void;
+    tone?: 'light' | 'dark';
+    size?: number;
+    disabled?: boolean;
+    motionReduced?: boolean;
+    label?: string;
+    className?: string;
+  } = $props();
+
+  const VERT = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+  const FRAG = `precision highp float;
+uniform vec2 uRes;uniform float uDpr;uniform float uS;uniform float uTime;uniform vec4 uPill;uniform vec4 uFill;
+uniform vec4 uBlob[6];uniform float uSy[6];uniform vec4 uRip[6];uniform vec3 uMouse;uniform float uDark;uniform float uAmb;uniform float uK;
+float sdRB(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+float sdCap(vec2 p,vec4 B,float sy){p-=B.xy;p.y/=sy;p.x=max(abs(p.x)-B.z,0.);return(length(p)-B.w)*min(1.,sy);}
+float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+float dropD(vec2 p){float d=1e4;for(int i=0;i<6;i++){if(uBlob[i].w>.5){d=smin(d,sdCap(p,uBlob[i],uSy[i]),uK);}}return d;}
+float pillD(vec2 p){vec2 h=uPill.zw*.5;return sdRB(p-uPill.xy-h,h,h.y);}
+float fillD(vec2 p){float w=(sin(p.y*.3+uTime*5.)+.6*sin(p.y*.17-uTime*3.3))*uFill.y;float f=smin(p.x-uFill.x-w,dropD(p)+3.+(1.-uFill.z)*60.,9.);return max(pillD(p)+2.,f);}
+float lens(float d,float w){float t=clamp(-d/w,0.,1.);return sqrt(1.-(1.-t)*(1.-t));}
+float waves(vec2 p){float w=0.;
+ for(int i=0;i<6;i++){vec4 R=uRip[i];if(R.w>0.){float x=length(p-R.xy)-R.z*240.;w+=R.w*exp(-R.z*1.7)*sin(x*.3)*exp(-x*x/700.);}}
+ vec2 m=p-uMouse.xy;w+=uMouse.z*3.6*exp(-dot(m,m)/1000.);
+ w+=uAmb*(sin(p.x*.05+uTime*1.2)*.45+sin(p.x*.13-uTime*.85+p.y*.2)*.25);return w;}
+float H(vec2 p){float dp=pillD(p);return lens(dp,uPill.w*.36)*2.4+lens(fillD(p),9.)*2.2+lens(dropD(p),11.)*7.5+waves(p)*smoothstep(0.,7.,-dp);}
+float caus(vec2 p,float t){vec2 q=p;float c=0.;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.1+t),cos(q.x*1.3-t*.7))*.6;c+=1./(1.+16.*abs(sin(q.x)*sin(q.y)));}return c/3.;}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr/uS;
+ float dp=pillD(p);float dd=dropD(p);float fd=fillD(p);
+ float h0=H(p);vec3 n=normalize(vec3(h0-H(p+vec2(1.,0.)),h0-H(p+vec2(0.,1.)),1.));
+ vec3 V=vec3(0.,0.,1.);
+ float spec=pow(max(dot(reflect(-normalize(vec3(-.45,-.8,.85)),n),V),0.),70.);
+ float spec2=pow(max(dot(reflect(-normalize(vec3(.6,.75,.7)),n),V),0.),22.)*.3;
+ float fres=clamp((1.-n.z)*4.,0.,1.);
+ vec3 irid=.5+.5*cos(6.2831*(vec3(0.,.33,.67)+fres*.85+p.x*.0028+uTime*.035));
+ float pm=smoothstep(1.,-1.,dp);float dm=smoothstep(1.,-1.,dd)*smoothstep(1.,-2.,dp);
+ float fm=smoothstep(1.,-1.,fd)*pm;
+ float depth=clamp((p.y-uPill.y)/uPill.w,0.,1.);
+ vec3 wc=mix(mix(vec3(.50,.93,1.),vec3(0.,.62,1.),depth),mix(vec3(.18,.72,1.),vec3(0.,.36,.80),depth),uDark);
+ float cw=caus((p+n.xy*8.)*.09,uTime*.8);
+ wc+=vec3(.75,.95,1.)*smoothstep(.55,1.,cw)*.32;
+ wc=mix(wc,vec3(1.),fm*(1.-smoothstep(0.,2.5,-fd))*.7);
+ float wa=fm*(.78+.1*uDark);
+ vec3 c=wc*wa;float a=wa;
+ float sh=smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.2+.1*uDark);
+ c=vec3(0.,.14,.36)*sh+c*(1.-sh);a=sh+a*(1.-sh);
+ float pa=clamp(pm*(fres*.5+spec*.9+spec2),0.,1.);
+ c=mix(vec3(1.),irid,.5*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
+ float th=lens(dd,11.);
+ float cs=caus((p+n.xy*th*18.)*.085,uTime*.9);
+ vec3 tint=mix(vec3(.86,.96,1.),vec3(.80,.92,1.),uDark);
+ float rim=dm*(1.-smoothstep(0.,8.,-dd));
+ float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
+ float body=.5+.5*clamp(-n.y*3.,-1.,1.);
+ float da=dm*(mix(.62,.76,uDark)+.18*body);vec3 dc=mix(tint,vec3(1.),body*.6);
+ float la=rim*.3;vec3 lc=mix(vec3(0.,.42,.78),vec3(.1,.55,.95),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
+ la=clamp(cres*.7+smoothstep(.6,1.,cs)*.28*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+ la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+ la=dm*smoothstep(-2.,0.,dd)*.4;dc=mix(vec3(1.),irid,.35)*la+dc*(1.-la);da=la+da*(1.-la);
+ c=dc+c*(1.-da);a=da+a*(1.-da);
+ gl_FragColor=vec4(c,a);
+}`;
+
+  type Body = { x: number; v: number };
+  type Sat = { x: number; y: number; vx: number; vy: number; r: number; k: number };
+  type Rip = { x: number; y: number; age: number; amp: number };
+  type GLC = { gl: WebGLRenderingContext; u: Record<string, WebGLUniformLocation | null> };
+
+  function geometry(targetSize: number) {
+    const h = Math.max(20, Math.round(targetSize));
+    const w = Math.round(h * 1.85);
+    const pad = h * 0.1;
+    const r = h / 2 - pad;
+    const PAD = Math.round(h * 0.45);
+    return { w, h, pad, r, PAD, xOff: PAD + pad + r, xOn: PAD + w - pad - r, cy: PAD + h / 2, S: r / 21 };
+  }
+
+  function initGL(canvas: HTMLCanvasElement): GLC | null {
+    const glCtx = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+    if (!glCtx) return null;
+    const sh = (type: number, src: string) => {
+      const s = glCtx.createShader(type);
+      if (!s) return null;
+      glCtx.shaderSource(s, src);
+      glCtx.compileShader(s);
+      return glCtx.getShaderParameter(s, glCtx.COMPILE_STATUS) ? s : null;
+    };
+    const vs = sh(glCtx.VERTEX_SHADER, VERT);
+    const fs = sh(glCtx.FRAGMENT_SHADER, FRAG);
+    const p = glCtx.createProgram();
+    if (!vs || !fs || !p) return null;
+    glCtx.attachShader(p, vs);
+    glCtx.attachShader(p, fs);
+    glCtx.linkProgram(p);
+    if (!glCtx.getProgramParameter(p, glCtx.LINK_STATUS)) return null;
+    glCtx.useProgram(p);
+    glCtx.bindBuffer(glCtx.ARRAY_BUFFER, glCtx.createBuffer());
+    glCtx.bufferData(glCtx.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), glCtx.STATIC_DRAW);
+    const loc = glCtx.getAttribLocation(p, 'a');
+    glCtx.enableVertexAttribArray(loc);
+    glCtx.vertexAttribPointer(loc, 2, glCtx.FLOAT, false, 0, 0);
+    const u: Record<string, WebGLUniformLocation | null> = {};
+    for (const n of ['uRes', 'uDpr', 'uS', 'uTime', 'uPill', 'uFill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb', 'uK']) {
+      u[n] = glCtx.getUniformLocation(p, n);
+    }
+    return { gl: glCtx, u };
+  }
+
+  let btnEl = $state<HTMLButtonElement | null>(null);
+  let canvasEl = $state<HTMLCanvasElement | null>(null);
+  let knobEl = $state<HTMLSpanElement | null>(null);
+  let fillEl = $state<HTMLSpanElement | null>(null);
+  let iconEl = $state<HTMLSpanElement | null>(null);
+  let glMode = $state<'on' | 'off'>('on');
+
+  const g = $derived(geometry(size));
+
+  const s = {
+    a: { x: 0, v: 0 } as Body,
+    b: { x: 0, v: 0 } as Body,
+    lead: 0 as 0 | 1,
+    lagUntil: 0,
+    sy: { s: 1, v: 0 },
+    q: 0,
+    qT: 0,
+    sats: [] as Sat[],
+    rips: [] as Rip[],
+    fill: { x: 0, v: 0 } as Body,
+    on: false,
+    g: geometry(34),
+    mouse: { x: 0, y: 0, s: 0, on: false },
+    drag: { id: -1, startX: 0, grab: 0, moved: false, x: 0 },
+    suppressClick: false,
+    moving: false,
+    split: false,
+    ready: false,
+    visible: true,
+    reduce: false,
+    raf: 0,
+    last: 0,
+    time: 0,
+    glc: null as GLC | null,
+    dark: 0,
+  };
+
+  function draw() {
+    const G = s.g;
+    const head = s.lead === 0 ? s.a : s.b;
+    const tail = s.lead === 0 ? s.b : s.a;
+    const sep = Math.abs(head.x - tail.x);
+    const thin = Math.min(sep / (1.7 * G.r), 1);
+    if (s.glc) {
+      const { gl: c, u } = s.glc;
+      const S = G.S;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.viewport(0, 0, c.drawingBufferWidth, c.drawingBufferHeight);
+      c.uniform2f(u.uRes, G.w + G.PAD * 2, G.h + G.PAD * 2);
+      c.uniform1f(u.uDpr, dpr);
+      c.uniform1f(u.uS, S);
+      c.uniform1f(u.uTime, s.time);
+      c.uniform4f(u.uPill, G.PAD / S, G.PAD / S, G.w / S, G.h / S);
+      const amp = s.reduce ? 0 : Math.min((Math.abs(s.fill.v) / S) * 0.004, 2.6) + 0.35;
+      const fz = Math.max(0, Math.min(1, (s.fill.x - G.PAD) / G.w));
+      c.uniform4f(u.uFill, s.fill.x / S, amp, fz, 0);
+      const blobs = new Float32Array(24);
+      const sy = new Float32Array(6).fill(1);
+      blobs.set([
+        head.x / S, G.cy / S, (s.q * (1 - 0.25 * thin)) / S, (G.r * (1 - 0.12 * thin)) / S,
+        tail.x / S, G.cy / S, (s.q * (1 - 0.8 * thin)) / S, (G.r * (1 - 0.55 * thin)) / S,
+      ], 0);
+      sy[0] = sy[1] = s.sy.s;
+      s.sats.slice(0, 4).forEach((d, i) => blobs.set([d.x / S, d.y / S, 0, d.r / S], 8 + i * 4));
+      c.uniform4fv(u.uBlob, blobs);
+      c.uniform1fv(u.uSy, sy);
+      const rips = new Float32Array(24);
+      s.rips.slice(-6).forEach((p, i) => rips.set([p.x / S, p.y / S, p.age, p.amp], i * 4));
+      c.uniform4fv(u.uRip, rips);
+      c.uniform3f(u.uMouse, s.mouse.x / S, s.mouse.y / S, s.mouse.s);
+      c.uniform1f(u.uDark, s.dark);
+      c.uniform1f(u.uAmb, s.reduce ? 0 : 1);
+      c.uniform1f(u.uK, 10);
+      c.clearColor(0, 0, 0, 0);
+      c.clear(c.COLOR_BUFFER_BIT);
+      c.drawArrays(c.TRIANGLES, 0, 3);
+    } else {
+      if (knobEl) {
+        const left = Math.min(head.x, tail.x) - s.q - G.r - G.PAD;
+        knobEl.style.width = `${sep + 2 * (s.q + G.r)}px`;
+        knobEl.style.top = `${G.pad}px`;
+        knobEl.style.height = `${G.r * 2}px`;
+        knobEl.style.transform = `translateX(${left}px) scaleY(${s.sy.s})`;
+      }
+      if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(G.w - 4, s.fill.x - G.PAD - 2))}px`;
+    }
+
+    if (iconEl) {
+      const cx = head.x * 0.7 + tail.x * 0.3;
+      const t = Math.max(0, Math.min(1, (cx - G.xOff) / (G.xOn - G.xOff)));
+      const box = G.r * 1.05;
+      iconEl.style.width = iconEl.style.height = `${box}px`;
+      const roll = (x: number) => (s.reduce ? 0 : ((cx - x) / G.r) * 57.3);
+      iconEl.style.transform = `translate(${cx - G.PAD - box / 2}px,${G.cy - G.PAD - box / 2}px) scale(${s.sy.s * (1 + (s.q / G.r) * 0.25)},${1 / s.sy.s})`;
+      const [offIcon, onIcon] = Array.from(iconEl.children) as HTMLElement[];
+      const a = 1 - Math.max(0, Math.min(1, (t - 0.25) / 0.3));
+      const b = Math.max(0, Math.min(1, (t - 0.5) / 0.3));
+      if (offIcon) {
+        offIcon.style.opacity = String(a);
+        offIcon.style.transform = `rotate(${roll(G.xOff)}deg) scale(${0.4 + 0.6 * a})`;
+      }
+      if (onIcon) {
+        onIcon.style.opacity = String(b);
+        onIcon.style.transform = `rotate(${roll(G.xOn)}deg) scale(${0.4 + 0.6 * b})`;
+      }
+    }
+  }
+
+  function step(dt: number, now: number) {
+    const G = s.g;
+    const S = G.S;
+    s.time += dt;
+    s.q += (s.qT - s.q) * Math.min(1, dt * 14);
+    const home = s.on ? G.xOn : G.xOff;
+    const dragging = s.drag.id !== -1 && s.drag.moved;
+    const hT = dragging ? s.drag.x : home;
+    const bodies = [s.a, s.b];
+    const fillT = s.on ? G.PAD + G.w + 6 : G.PAD - 6;
+    let still = true;
+
+    if (s.reduce) {
+      s.a.x = s.b.x = hT;
+      s.a.v = s.b.v = 0;
+      s.sy.s = 1;
+      s.sy.v = 0;
+      s.sats = [];
+      s.fill.x = fillT;
+      s.fill.v = 0;
+    } else {
+      bodies.forEach((B, i) => {
+        const lead = i === s.lead;
+        const T = lead ? hT : dragging ? home + (hT - home) * 0.06 : home;
+        const k = lead ? 260 : dragging ? 150 : 72;
+        const c = lead ? 28 : 13;
+        const f = !lead && now < s.lagUntil ? 0.06 : 1;
+        B.v += (k * (T - B.x) - c * B.v) * dt * f;
+        B.x += B.v * dt;
+        const lo = G.xOff + s.q - 2;
+        const hi = G.xOn - s.q + 2;
+        if (B.x < lo || B.x > hi) {
+          s.sy.v -= Math.min(Math.abs(B.v) / S, 900) * 0.0018;
+          B.x = Math.max(lo, Math.min(hi, B.x));
+          B.v *= -0.25;
+        }
+        if (Math.abs(T - B.x) > 0.3 || Math.abs(B.v) > 3) still = false;
+      });
+      const L = bodies[s.lead];
+      const syT = 1 - 0.18 * Math.min(Math.abs(L.v) / S / 1500, 1);
+      s.sy.v += (280 * (syT - s.sy.s) - 9 * s.sy.v) * dt;
+      s.sy.s += s.sy.v * dt;
+      if (Math.abs(s.sy.s - 1) > 0.002 || Math.abs(s.sy.v) > 0.02) still = false;
+
+      const sep = Math.abs(s.a.x - s.b.x);
+      if (!s.split && (s.moving || dragging) && sep > G.r * 1.6) {
+        s.split = true;
+        const lo = bodies[1 - s.lead];
+        const hi = bodies[s.lead];
+        [0.38, 0.62].forEach((t, j) => {
+          s.sats.push({
+            x: lo.x + (hi.x - lo.x) * t,
+            y: G.cy + (Math.random() - 0.5) * G.r * 0.4,
+            vx: (lo.v + hi.v) * 0.4,
+            vy: (Math.random() - 0.5) * 50 * S,
+            r: G.r * (0.36 - j * 0.06),
+            k: 60 + Math.random() * 70,
+          });
+        });
+      }
+      const sink = bodies[s.lead].x;
+      s.sats = s.sats.filter((d) => {
+        d.vx += (d.k * (sink - d.x) - 9 * d.vx) * dt;
+        d.vy += (90 * (G.cy - d.y) - 7 * d.vy) * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.x = Math.max(G.xOff - G.r + d.r, Math.min(G.xOn + G.r - d.r, d.x));
+        d.y = Math.max(G.cy - G.r + d.r, Math.min(G.cy + G.r - d.r, d.y));
+        if (Math.abs(sink - d.x) < G.r * 0.55) d.r -= dt * 30 * S;
+        return d.r > 0.6 * S;
+      });
+      if (s.sats.length) still = false;
+
+      s.fill.v += (70 * (fillT - s.fill.x) - 12 * s.fill.v) * dt;
+      s.fill.x += s.fill.v * dt;
+      if (Math.abs(fillT - s.fill.x) > 0.3 || Math.abs(s.fill.v) > 2) still = false;
+    }
+
+    if (dragging) still = false;
+    if (s.moving && still) {
+      s.moving = false;
+      if (!s.reduce) s.rips.push({ x: home, y: G.cy, age: 0, amp: s.split ? 1.1 : 0.6 });
+    }
+    s.rips.forEach((p) => { p.age += dt; });
+    s.rips = s.rips.filter((p) => p.age < 2.4);
+    s.mouse.s += ((s.mouse.on ? 1 : 0) - s.mouse.s) * Math.min(1, dt * 7);
+  }
+
+  function loop() {
+    if (s.raf) return;
+    s.last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - s.last) / 1000, 1 / 30);
+      s.last = now;
+      step(dt, now);
+      draw();
+      const busy = s.moving || s.drag.id !== -1 || s.rips.length > 0 || s.sats.length > 0 || s.mouse.s > 0.01;
+      if (s.visible && (!s.reduce || busy)) s.raf = requestAnimationFrame(tick);
+      else s.raf = 0;
+    };
+    s.raf = requestAnimationFrame(tick);
+  }
+
+  function goTo(on: boolean, lag = true) {
+    if (s.on === on) return;
+    s.on = on;
+    const target = on ? s.g.xOn : s.g.xOff;
+    s.lead = Math.abs(target - s.a.x) >= Math.abs(target - s.b.x) ? 0 : 1;
+    if (lag) s.lagUntil = performance.now() + 90;
+    s.moving = true;
+    s.split = false;
+    loop();
+  }
+
+  function commit(on: boolean) {
+    if (s.on === on) return;
+    goTo(on, s.drag.id === -1);
+    try { if (navigator.vibrate && s.drag.id !== -1) navigator.vibrate(8); } catch {}
+    onCheckedChange?.(on);
+  }
+
+  onMount(() => {
+    s.reduce = motionReduced || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    s.glc = canvasEl ? initGL(canvasEl) : null;
+    if (!s.glc) glMode = 'off';
+    const onLost = (e: Event) => { e.preventDefault(); s.glc = null; glMode = 'off'; };
+    canvasEl?.addEventListener('webglcontextlost', onLost);
+
+    const io = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(([entry]) => {
+          s.visible = entry.isIntersecting;
+          if (s.visible) loop();
+        })
+      : null;
+    if (btnEl && io) io.observe(btnEl);
+
+    const onVis = () => {
+      s.visible = document.visibilityState === 'visible';
+      if (s.visible) loop();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      canvasEl?.removeEventListener('webglcontextlost', onLost);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+    };
+  });
+
+  $effect(() => {
+    const nextG = geometry(size);
+    s.g = nextG;
+    if (!s.ready) {
+      s.on = checked;
+      s.ready = true;
+    }
+    s.a.x = s.b.x = s.on ? nextG.xOn : nextG.xOff;
+    s.a.v = s.b.v = 0;
+    s.fill.x = s.on ? nextG.PAD + nextG.w + 6 : nextG.PAD - 6;
+    if (canvasEl) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = nextG.w + nextG.PAD * 2;
+      const Hh = nextG.h + nextG.PAD * 2;
+      canvasEl.width = Math.round(W * dpr);
+      canvasEl.height = Math.round(Hh * dpr);
+      canvasEl.style.width = `${W}px`;
+      canvasEl.style.height = `${Hh}px`;
+      canvasEl.style.left = canvasEl.style.top = `${-nextG.PAD}px`;
+    }
+    draw();
+    loop();
+  });
+
+  $effect(() => {
+    s.dark = tone === 'dark' ? 1 : 0;
+    s.reduce = motionReduced || (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (s.ready && s.drag.id === -1) goTo(checked);
+    loop();
+  });
+
+  const localX = (clientX: number) => clientX - (btnEl?.getBoundingClientRect().left ?? 0) + s.g.PAD;
+
+  function onPointerDown(e: PointerEvent) {
+    if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const x = localX(e.clientX);
+    const head = s.lead === 0 ? s.a : s.b;
+    s.drag = { id: e.pointerId, startX: x, grab: x - head.x, moved: false, x: head.x };
+    s.suppressClick = false;
+    s.qT = s.g.r * 0.32;
+    if (!s.reduce) {
+      s.sy.v -= 1.2;
+      const r = btnEl?.getBoundingClientRect();
+      if (r) s.rips.push({ x, y: e.clientY - r.top + s.g.PAD, age: 0, amp: 0.7 });
+    }
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch {}
+    loop();
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    const G = s.g;
+    const r = btnEl?.getBoundingClientRect();
+    if (e.pointerType === 'mouse' && r) {
+      s.mouse.x = e.clientX - r.left + G.PAD;
+      s.mouse.y = e.clientY - r.top + G.PAD;
+      s.mouse.on = true;
+    }
+    if (s.drag.id === e.pointerId) {
+      const x = localX(e.clientX);
+      if (!s.drag.moved && Math.abs(x - s.drag.startX) > 4) {
+        s.drag.moved = true;
+        s.suppressClick = true;
+        s.lead = Math.abs(x - s.a.x) <= Math.abs(x - s.b.x) ? 0 : 1;
+        s.lagUntil = 0;
+        s.split = false;
+        s.moving = true;
+      }
+      if (s.drag.moved) {
+        s.drag.x = Math.max(G.xOff - G.r * 0.3, Math.min(G.xOn + G.r * 0.3, x - s.drag.grab));
+        const t = (s.drag.x - G.xOff) / (G.xOn - G.xOff);
+        if (!s.on && t > 0.68) {
+          s.split = false;
+          commit(true);
+          s.rips.push({ x: G.xOn, y: G.cy, age: 0, amp: 0.9 });
+        } else if (s.on && t < 0.32) {
+          s.split = false;
+          commit(false);
+          s.rips.push({ x: G.xOff, y: G.cy, age: 0, amp: 0.9 });
+        }
+      }
+    }
+    loop();
+  }
+
+  function endDrag(e: PointerEvent) {
+    if (s.drag.id !== e.pointerId) return;
+    s.drag.id = -1;
+    s.qT = 0;
+    s.moving = true;
+    loop();
+  }
+
+  function onClick() {
+    if (disabled) return;
+    if (s.suppressClick) {
+      s.suppressClick = false;
+      return;
+    }
+    commit(!s.on);
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (disabled) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      commit(e.key === 'ArrowRight');
+    }
+  }
+</script>
+
+<button
+  bind:this={btnEl}
+  type="button"
+  role="switch"
+  aria-checked={checked}
+  aria-label={label}
+  {disabled}
+  class={`nimbus-toggle ${className}`.trim()}
+  data-tone={tone}
+  data-gl={glMode}
+  data-state={checked ? 'on' : 'off'}
+  style:width={`${g.w}px`}
+  style:height={`${g.h}px`}
+  onclick={onClick}
+  onkeydown={onKeyDown}
+  onpointerdown={onPointerDown}
+  onpointermove={onPointerMove}
+  onpointerup={endDrag}
+  onpointercancel={endDrag}
+  onpointerleave={() => { s.mouse.on = false; loop(); }}
+>
+  <span class="nt-glass" aria-hidden="true"></span>
+  <canvas class="nt-water" bind:this={canvasEl} aria-hidden="true"></canvas>
+  <span class="nt-fill" bind:this={fillEl} aria-hidden="true"></span>
+  <span class="nt-knob" bind:this={knobEl} aria-hidden="true"></span>
+  <span class="nt-icon" bind:this={iconEl} aria-hidden="true">
+    <span>
+      <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4.2" />
+        <path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5" />
+      </svg>
+    </span>
+    <span>
+      <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 14.6A8.3 8.3 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6Z" />
+      </svg>
+    </span>
+  </span>
+</button>
+
+<style>
+  .nimbus-toggle {
+    --t-tint: rgba(255, 255, 255, 0.24);
+    --t-rim: rgba(255, 255, 255, 0.85);
+    --t-ico-off: #E89A12;
+    --t-ico-on: #0B132B;
+    position: relative;
+    display: inline-block;
+    flex: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    border-radius: 999px;
+    cursor: pointer;
+    isolation: isolate;
+    vertical-align: middle;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+  }
+
+  .nimbus-toggle[data-tone='dark'] {
+    --t-tint: rgba(12, 20, 42, 0.42);
+    --t-rim: rgba(255, 255, 255, 0.32);
+    --t-ico-off: #FFC24A;
+    --t-ico-on: #EAF4FF;
+  }
+
+  .nimbus-toggle:focus-visible {
+    outline: 2px solid #00A2FF;
+    outline-offset: 3px;
+  }
+
+  .nimbus-toggle:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .nt-glass {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: -2;
+    overflow: hidden;
+    background: var(--t-tint);
+    box-shadow:
+      inset 0 2px 5px rgba(0, 40, 90, 0.16),
+      inset 0 -1px 1px var(--t-rim),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+      0 1px 0 rgba(255, 255, 255, 0.45),
+      0 8px 18px -12px rgba(0, 40, 90, 0.42);
+  }
+
+  .nimbus-toggle[data-tone='dark'] .nt-glass {
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.35),
+      inset 0 -1px 1px var(--t-rim),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 8px 18px -12px rgba(0, 0, 0, 0.65);
+  }
+
+  .nt-water {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .nimbus-toggle[data-gl='off'] .nt-water {
+    display: none;
+  }
+
+  .nt-fill,
+  .nt-knob {
+    display: none;
+    position: absolute;
+    pointer-events: none;
+    border-radius: 999px;
+    will-change: transform, width;
+  }
+
+  .nimbus-toggle[data-gl='off'] .nt-fill,
+  .nimbus-toggle[data-gl='off'] .nt-knob {
+    display: block;
+  }
+
+  .nt-fill {
+    z-index: -1;
+    left: 2px;
+    top: 2px;
+    bottom: 2px;
+    background: linear-gradient(180deg, #7EE8FF, #00A2FF);
+    opacity: 0.85;
+  }
+
+  .nt-knob {
+    z-index: 0;
+    left: 0;
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 60%),
+      rgba(240, 250, 255, 0.82);
+    box-shadow:
+      inset 0 1px 1px #FFFFFF,
+      inset 0 -2px 6px rgba(0, 162, 255, 0.25),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+      0 4px 10px -3px rgba(0, 60, 130, 0.45);
+  }
+
+  .nimbus-toggle[data-tone='dark'] .nt-knob {
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%),
+      rgba(120, 180, 240, 0.5);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.7),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+      0 4px 10px -3px rgba(0, 0, 0, 0.6);
+  }
+
+  .nimbus-toggle[data-tone='dark'] .nt-fill {
+    background: linear-gradient(180deg, #2EB8FF, #0060CC);
+  }
+
+  .nt-icon {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .nt-icon > span {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .nt-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .nt-icon > span:first-child {
+    color: var(--t-ico-off);
+  }
+
+  .nt-icon > span:last-child {
+    color: var(--t-ico-on);
+  }
+</style>

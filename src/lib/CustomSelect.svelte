@@ -300,8 +300,13 @@
     gap: 7px;
     height: 36px;
     padding: 0 13px 0 12px;
-    background: var(--mote-surface);
-    border: 1px solid var(--mote-border);
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 60%),
+      rgba(130, 190, 255, 0.10);
+    border: 1px solid rgba(185, 225, 255, 0.24);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.32),
+      inset 0 -1px 3px rgba(0, 140, 255, 0.14);
     border-radius: 999px;
     color: var(--mote-text-primary);
     font-size: 13px;
@@ -370,14 +375,14 @@
     max-height: 280px;
     overflow-y: auto;
     padding: 6px;
-    background: linear-gradient(145deg, rgba(34, 40, 58, 0.72) 0%, rgba(16, 19, 28, 0.82) 100%);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background:
+      radial-gradient(120% 80% at 15% 0%, rgba(150, 215, 255, 0.14), rgba(150, 215, 255, 0) 60%),
+      linear-gradient(155deg, rgba(16, 26, 48, 0.94) 0%, rgba(9, 15, 30, 0.98) 100%);
+    border: 1px solid rgba(190, 228, 255, 0.28);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.42),
-      inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-      0 20px 44px rgba(0, 0, 0, 0.65);
+      inset 0 1px 1px rgba(255, 255, 255, 0.44),
+      inset 0 -1px 2px rgba(0, 140, 255, 0.16),
+      0 20px 44px rgba(0, 12, 36, 0.68);
     border-radius: 20px;
     animation: selectMenuEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: top right;
@@ -465,16 +470,27 @@
     color: var(--mote-accent);
     flex-shrink: 0;
   }
+  :global(:root[data-theme='light']) .custom-select-trigger {
+    background:
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%),
+      rgba(220, 240, 255, 0.56);
+    border-color: rgba(255, 255, 255, 0.94);
+    box-shadow:
+      inset 0 1px 1px #FFFFFF,
+      0 4px 12px rgba(15, 38, 82, 0.06);
+  }
   :global(:root[data-theme='light']) .custom-select-menu {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 247, 252, 0.94) 100%);
-    border-color: rgba(15, 23, 42, 0.1);
+    background:
+      radial-gradient(120% 80% at 15% 0%, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0) 60%),
+      linear-gradient(155deg, rgba(238, 247, 255, 0.96) 0%, rgba(220, 236, 252, 0.98) 100%);
+    border-color: rgba(255, 255, 255, 0.96);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 1),
-      0 18px 40px rgba(15, 23, 42, 0.14);
+      0 18px 40px rgba(15, 38, 82, 0.16);
   }
   :global(:root[data-theme='light']) .custom-select-item:hover,
   :global(:root[data-theme='light']) .custom-select-item:focus-visible,
   :global(:root[data-theme='light']) .custom-select-item.selected {
-    background: rgba(15, 23, 42, 0.06);
+    background: rgba(0, 140, 255, 0.10);
   }
 </style>
