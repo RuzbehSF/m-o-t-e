@@ -97,10 +97,9 @@ textarea:focus-visible {
   transform: translateZ(0);
   will-change: transform;
   background:
-    radial-gradient(ellipse 68% 50% at 16% 12%, color-mix(in srgb, var(--cover-accent-1, #3B82F6) 18%, transparent) 0%, transparent 72%),
-    radial-gradient(ellipse 62% 46% at 86% 24%, rgba(129, 140, 248, 0.14) 0%, transparent 74%),
-    radial-gradient(ellipse 74% 52% at 48% 84%, color-mix(in srgb, var(--cover-accent-2, #38BDF8) 14%, transparent) 0%, transparent 74%),
-    radial-gradient(ellipse 48% 36% at 76% 58%, rgba(232, 185, 73, 0.08) 0%, transparent 70%);
+    radial-gradient(ellipse 68% 50% at 16% 12%, rgba(78, 133, 107, 0.09) 0%, transparent 72%),
+    radial-gradient(ellipse 62% 46% at 86% 24%, rgba(116, 176, 147, 0.06) 0%, transparent 74%),
+    radial-gradient(ellipse 74% 52% at 48% 84%, rgba(78, 133, 107, 0.07) 0%, transparent 74%);
 }
 
 @media (min-width: 700px) {
@@ -175,14 +174,12 @@ textarea:focus-visible {
 .icon-button {
   width: 44px;
   height: 44px;
-  border: 1px solid rgba(185, 225, 255, 0.24);
+  border: 1px solid var(--mote-glass-border);
   border-radius: 50%;
-  background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%),
-    rgba(130, 190, 255, 0.09);
+  background: var(--mote-glass-pill);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.28),
-    0 4px 12px rgba(0, 12, 34, 0.32);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 4px 12px rgba(0, 0, 0, 0.26);
   display: grid;
   place-items: center;
   color: var(--mote-text-primary);
@@ -205,15 +202,13 @@ textarea:focus-visible {
 .page-header-left .icon-button-ghost {
   width: 38px;
   height: 38px;
-  background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%),
-    rgba(130, 190, 255, 0.11);
-  border: 1px solid rgba(190, 228, 255, 0.26);
+  background: var(--mote-glass-pill);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.38),
-    inset 0 -1px 3px rgba(0, 140, 255, 0.16),
-    0 4px 12px rgba(0, 12, 34, 0.36);
-  color: #F1F7FF;
+    inset 0 1px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.28);
+  color: var(--mote-text-primary);
 }
 
 .icon-button-ghost.active-icon {
@@ -222,16 +217,16 @@ textarea:focus-visible {
 
 /* Liquid Glass Action Buttons */
 .primary-btn {
-  border: 1px solid rgba(205, 238, 255, 0.58);
+  border: 1px solid rgba(134, 199, 170, 0.34);
   border-radius: 999px;
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.60), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(165, 224, 255, 0.36) 0%, rgba(45, 155, 255, 0.28) 100%);
-  color: #F1F7FF;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
+    var(--mote-btn-bg);
+  color: var(--mote-btn-fg);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.85),
-    inset 0 -2px 6px rgba(0, 162, 255, 0.30),
-    0 8px 22px -4px rgba(0, 120, 220, 0.38);
+    inset 0 1px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -2px 5px rgba(11, 13, 12, 0.24),
+    0 8px 20px -4px rgba(11, 13, 12, 0.42);
   padding: 12px 18px;
   min-height: 44px;
   font-size: 13px;
@@ -244,14 +239,12 @@ textarea:focus-visible {
 }
 
 .secondary-btn {
-  border: 1px solid rgba(185, 225, 255, 0.24);
+  border: 1px solid var(--mote-glass-border);
   border-radius: 999px;
-  background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%),
-    rgba(130, 190, 255, 0.09);
+  background: var(--mote-glass-pill);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.28),
-    0 4px 12px rgba(0, 12, 34, 0.28);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 4px 12px rgba(0, 0, 0, 0.24);
   color: var(--mote-text-primary);
   padding: 12px 16px;
   min-height: 44px;
@@ -320,14 +313,12 @@ textarea:focus-visible {
   width: calc(100% - 24px);
   max-width: 616px;
   border-radius: var(--mote-radius-lg);
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.14), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.90) 0%, rgba(9, 15, 30, 0.95) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.24);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.40),
-    inset 0 -1px 2px rgba(0, 140, 255, 0.16),
-    0 18px 42px -6px rgba(0, 14, 42, 0.68);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.10),
+    0 18px 42px -6px rgba(0, 0, 0, 0.56);
   overflow: hidden;
   z-index: 40;
   box-sizing: border-box;
@@ -385,7 +376,7 @@ textarea:focus-visible {
   width: 100%;
   height: 70px;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(185, 225, 255, 0.12);
+  border-bottom: 1px solid rgba(229, 235, 231, 0.08);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -401,7 +392,7 @@ textarea:focus-visible {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(85% 120% at 15% 0%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 60%);
+  background: radial-gradient(85% 120% at 15% 0%, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%);
   pointer-events: none;
   z-index: 0;
 }
@@ -416,7 +407,7 @@ textarea:focus-visible {
   left: 0;
   right: 0;
   height: 2.5px;
-  background: rgba(160, 215, 255, 0.12);
+  background: rgba(229, 235, 231, 0.08);
   overflow: hidden;
   pointer-events: none;
   z-index: 2;
@@ -426,11 +417,11 @@ textarea:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--cover-progress-grad, linear-gradient(90deg, #7EE8FF, #00A2FF, #60A5FA));
+  background: var(--mote-progress-grad);
   transform-origin: left center;
   transform: scaleX(0);
   will-change: transform;
-  transition: transform 0.25s linear, background 420ms ease;
+  transition: transform 0.25s linear;
 }
 
 :root[dir='rtl'] .mini-top-progress-fill {
@@ -456,11 +447,11 @@ textarea:focus-visible {
   width: 42px;
   height: 42px;
   border-radius: var(--mote-radius-sm);
-  border: 1px solid rgba(195, 230, 255, 0.24);
-  background: rgba(130, 190, 255, 0.10);
+  border: 1px solid var(--mote-glass-border);
+  background: rgba(229, 235, 231, 0.06);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.32),
-    0 4px 10px rgba(0, 12, 34, 0.28);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 4px 10px rgba(0, 0, 0, 0.28);
   overflow: hidden;
   flex: none;
   display: grid;
@@ -495,15 +486,15 @@ textarea:focus-visible {
 .mini-player .play-control {
   position: relative;
   z-index: 1;
-  border: 1px solid rgba(205, 238, 255, 0.62);
+  border: 1px solid rgba(134, 199, 170, 0.38);
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(165, 224, 255, 0.36) 0%, rgba(45, 155, 255, 0.28) 100%);
-  color: #F1F7FF;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
+    var(--mote-brand);
+  color: #F3F5F3;
   box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.88),
-    inset 0 -2px 6px rgba(0, 162, 255, 0.34),
-    0 6px 16px -3px rgba(0, 120, 220, 0.38);
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -2px 5px rgba(11, 13, 12, 0.22),
+    0 6px 16px -3px rgba(11, 13, 12, 0.42);
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -571,12 +562,12 @@ textarea:focus-visible {
   transform: translateX(-50%);
   width: calc(100% - 40px);
   max-width: 580px;
-  background: linear-gradient(145deg, rgba(34, 40, 58, 0.88) 0%, rgba(16, 19, 28, 0.94) 100%);
+  background: var(--mote-glass-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
     0 16px 36px rgba(0, 0, 0, 0.55);
   border-radius: 20px;
   padding: 12px 14px;
@@ -656,11 +647,9 @@ textarea:focus-visible {
   align-items: center;
   gap: 12px;
   padding: 20px;
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.13), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.84) 0%, rgba(9, 15, 30, 0.90) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.24);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.30);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
   border-radius: var(--mote-radius);
   width: 100%;
 }

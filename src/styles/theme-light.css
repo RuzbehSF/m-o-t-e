@@ -1,6 +1,6 @@
-/* Frosted Pearl Liquid Glass Light Mode */
+/* Quiet Sage Mineral Liquid Glass Light Mode */
 :root[data-theme='light'] .app-shell {
-  background: #F4F7FC;
+  background: var(--mote-bg);
 }
 
 :root[data-theme='light'] .app-shell::before {
@@ -12,37 +12,34 @@
   transform: translateZ(0);
   will-change: transform;
   background:
-    radial-gradient(ellipse 68% 50% at 14% 12%, color-mix(in srgb, var(--cover-accent-1, #60A5FA) 22%, transparent) 0%, transparent 72%),
-    radial-gradient(ellipse 64% 48% at 88% 24%, rgba(167, 139, 250, 0.2) 0%, transparent 74%),
-    radial-gradient(ellipse 75% 54% at 48% 82%, color-mix(in srgb, var(--cover-accent-2, #38BDF8) 18%, transparent) 0%, transparent 74%),
-    radial-gradient(ellipse 52% 40% at 74% 58%, rgba(251, 191, 36, 0.1) 0%, transparent 70%);
+    radial-gradient(ellipse 68% 50% at 14% 12%, rgba(78, 133, 107, 0.06) 0%, transparent 72%),
+    radial-gradient(ellipse 64% 48% at 88% 24%, rgba(52, 97, 75, 0.04) 0%, transparent 74%),
+    radial-gradient(ellipse 75% 54% at 48% 82%, rgba(134, 199, 170, 0.05) 0%, transparent 74%);
 }
 
 :root[data-theme='light'] .header-actions .icon-button-ghost,
 :root[data-theme='light'] .page-header-left .icon-button-ghost {
   width: 38px;
   height: 38px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.54) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: var(--mote-glass-pill);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 1),
-    0 4px 12px rgba(15, 23, 42, 0.06);
-  color: #0F141F;
+    0 4px 12px rgba(20, 24, 22, 0.06);
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .bottom-dock {
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(160deg, rgba(236, 246, 255, 0.92) 0%, rgba(218, 235, 252, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1px 2px rgba(0, 120, 220, 0.08),
-    0 18px 40px -6px rgba(15, 38, 82, 0.15);
+    inset 0 -1px 2px rgba(78, 133, 107, 0.08),
+    0 18px 40px -6px rgba(20, 24, 22, 0.14);
 }
 
 :root[data-theme='light'] .mini-player {
-  border-bottom-color: rgba(11, 19, 43, 0.08);
+  border-bottom-color: rgba(20, 24, 22, 0.08);
 }
 
 :root[data-theme='light'] .mini-player::before {
@@ -50,31 +47,31 @@
 }
 
 :root[data-theme='light'] .mini-top-progress {
-  background: rgba(11, 19, 43, 0.07);
+  background: rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .mini-art {
-  border-color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.6);
+  border-color: var(--mote-glass-border);
+  background: rgba(255, 255, 255, 0.64);
   box-shadow:
     inset 0 1px 1px #FFFFFF,
-    0 4px 10px rgba(15, 38, 82, 0.08);
+    0 4px 10px rgba(20, 24, 22, 0.08);
 }
 
 :root[data-theme='light'] .mini-player .play-control {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.9) 0%, rgba(145, 215, 255, 0.56) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
-  color: #0B132B;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 58%),
+    var(--mote-brand);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: #F3F5F3;
   box-shadow:
-    inset 0 1.5px 1px #FFFFFF,
-    inset 0 -2px 6px rgba(0, 162, 255, 0.24),
-    0 6px 16px -3px rgba(0, 90, 170, 0.24);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -2px 5px rgba(20, 24, 22, 0.16),
+    0 6px 16px -3px rgba(52, 97, 75, 0.24);
 }
 
 :root[data-theme='light'] .mini-player .play-control:focus-visible {
-  outline-color: rgba(15, 23, 42, 0.35);
+  outline-color: rgba(20, 24, 22, 0.35);
 }
 
 :root[data-theme='light'] .entry-points-panel,
@@ -83,26 +80,24 @@
 :root[data-theme='light'] .continue-card,
 :root[data-theme='light'] .stat-card,
 :root[data-theme='light'] .onboarding-progress {
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(160deg, rgba(238, 247, 255, 0.88) 0%, rgba(220, 236, 252, 0.82) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1px 2px rgba(0, 120, 220, 0.06),
-    0 12px 30px rgba(15, 38, 82, 0.08);
+    inset 0 -1px 2px rgba(78, 133, 107, 0.06),
+    var(--mote-glass-shadow);
 }
 
 :root[data-theme='light'] .continue-play-btn {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.94) 0%, rgba(145, 215, 255, 0.60) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
-  color: #0B132B;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 58%),
+    var(--mote-brand);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: #F3F5F3;
   box-shadow:
-    inset 0 1.5px 1px #FFFFFF,
-    inset 0 -2px 6px rgba(0, 162, 255, 0.24),
-    0 6px 16px -3px rgba(0, 90, 170, 0.22);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -2px 5px rgba(20, 24, 22, 0.16),
+    0 6px 16px -3px rgba(52, 97, 75, 0.22);
 }
 
 :root[data-theme='light'] .home-shuffle-pill,
@@ -111,30 +106,26 @@
 :root[data-theme='light'] .icon-button,
 :root[data-theme='light'] .header-actions .icon-button-ghost,
 :root[data-theme='light'] .page-header-left .icon-button-ghost {
-  background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%),
-    rgba(220, 240, 255, 0.56);
-  border-color: rgba(255, 255, 255, 0.94);
-  color: #0B132B;
+  background: var(--mote-glass-pill);
+  border-color: var(--mote-glass-border);
+  color: var(--mote-text-primary);
   box-shadow:
     inset 0 1px 1px #FFFFFF,
-    0 4px 12px rgba(15, 38, 82, 0.06);
+    0 4px 12px rgba(20, 24, 22, 0.06);
 }
 
 :root[data-theme='light'] .search-box {
-  background:
-    radial-gradient(120% 90% at 15% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(160deg, rgba(238, 247, 255, 0.92) 0%, rgba(220, 236, 252, 0.84) 100%);
-  border-color: rgba(255, 255, 255, 0.95);
+  background: var(--mote-glass-bg);
+  border-color: var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px #FFFFFF,
-    0 8px 22px rgba(15, 38, 82, 0.08);
+    0 8px 22px rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .balance-pill {
-  color: #0060CC;
-  background: rgba(0, 162, 255, 0.12);
-  border-color: rgba(0, 162, 255, 0.28);
+  color: #34614B;
+  background: rgba(78, 133, 107, 0.12);
+  border-color: rgba(78, 133, 107, 0.28);
 }
 
 :root[data-theme='light'] .danger-btn {
@@ -146,390 +137,403 @@
 }
 
 :root[data-theme='light'] .toggle-row {
-  border-bottom-color: rgba(15, 23, 42, 0.06);
+  border-bottom-color: rgba(20, 24, 22, 0.06);
 }
 
 :root[data-theme='light'] .switch {
-  background: rgba(210, 230, 248, 0.45);
+  background: rgba(210, 219, 213, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    inset 0 2px 5px rgba(0, 40, 90, 0.14),
+    inset 0 2px 5px rgba(20, 24, 22, 0.12),
     inset 0 -1px 1px rgba(255, 255, 255, 0.85);
 }
 
 :root[data-theme='light'] .switch.on {
-  background: linear-gradient(180deg, #7EE8FF 0%, #00A2FF 100%);
+  background: linear-gradient(180deg, #5D9B7E 0%, #34614B 100%);
   border-color: rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.78),
-    inset 0 -1px 2px rgba(0, 90, 170, 0.25),
-    0 4px 14px rgba(0, 162, 255, 0.28);
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.45),
+    inset 0 -1px 2px rgba(20, 24, 22, 0.18),
+    0 4px 14px rgba(52, 97, 75, 0.24);
 }
 
 :root[data-theme='light'] .switch-knob {
   background:
     radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 60%),
-    rgba(240, 250, 255, 0.88);
+    rgba(243, 245, 243, 0.96);
   border-color: rgba(255, 255, 255, 1);
   box-shadow:
     inset 0 1.5px 1px #FFFFFF,
-    inset 0 -2px 5px rgba(0, 162, 255, 0.24),
-    0 3px 8px rgba(0, 60, 130, 0.26);
+    inset 0 -2px 4px rgba(78, 133, 107, 0.16),
+    0 3px 8px rgba(20, 24, 22, 0.20);
 }
 
 :root[data-theme='light'] .cobalt-feature-card {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(52, 97, 75, 0.18);
+  background: radial-gradient(
+    ellipse 85% 95% at 32% 45%,
+    #DCE7E1 0%,
+    #C8DBD1 68%,
+    #BCCFC5 100%
+  );
+  color: #141816;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
-    inset 0 0 28px rgba(191, 219, 254, 0.24),
-    0 16px 34px rgba(37, 99, 235, 0.24);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    0 12px 28px rgba(20, 24, 22, 0.08);
+}
+
+:root[data-theme='light'] .bento-circle-badge {
+  background: rgba(20, 24, 22, 0.08);
+  color: #141816;
+}
+
+:root[data-theme='light'] .cobalt-card-top {
+  color: rgba(20, 24, 22, 0.86);
+}
+
+:root[data-theme='light'] .cobalt-card-foot {
+  color: rgba(20, 24, 22, 0.74);
 }
 
 :root[data-theme='light'] .entry-points-head span,
 :root[data-theme='light'] .entry-point-tile,
 :root[data-theme='light'] .entry-point-tile strong,
 :root[data-theme='light'] .atmos-metric-item strong {
-  color: #0F141F;
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .entry-point-tile {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.46) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(235, 240, 237, 0.58) 100%);
   border-color: rgba(255, 255, 255, 0.92);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 1),
-    0 4px 12px rgba(15, 23, 42, 0.04);
+    0 4px 12px rgba(20, 24, 22, 0.04);
 }
 
 :root[data-theme='light'] .entry-point-icon {
-  background: rgba(15, 23, 42, 0.06);
-  border-color: rgba(15, 23, 42, 0.08);
-  color: #0F141F;
+  background: rgba(20, 24, 22, 0.06);
+  border-color: rgba(20, 24, 22, 0.08);
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .atmos-dot-readout .dot-matrix-wrap,
 :root[data-theme='light'] .now-playing-topbar-title .dot-matrix-wrap {
-  color: #0F141F;
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .library-tile {
   border-color: rgba(255, 255, 255, 0.36);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 10px 24px rgba(15, 23, 42, 0.08);
+    0 10px 24px rgba(20, 24, 22, 0.08);
 }
 
 :root[data-theme='light'] .library-tile.tile-sage {
-  background: radial-gradient(ellipse 95% 95% at 30% 30%, #559273 0%, #386A51 60%, #274D3A 100%);
+  background: radial-gradient(ellipse 95% 95% at 30% 30%, #588E74 0%, #3B6853 60%, #264536 100%);
 }
 
 :root[data-theme='light'] .library-tile.tile-cobalt {
-  background: radial-gradient(ellipse 95% 95% at 30% 30%, #4589F7 0%, #2558CE 60%, #1B41A0 100%);
+  background: radial-gradient(ellipse 95% 95% at 30% 30%, #4C7B90 0%, #32586A 60%, #1F3B48 100%);
 }
 
 :root[data-theme='light'] .library-tile.tile-amber {
-  background: radial-gradient(ellipse 95% 95% at 30% 30%, #E68244 0%, #BD5A24 60%, #944116 100%);
+  background: radial-gradient(ellipse 95% 95% at 30% 30%, #B57A54 0%, #875536 60%, #5C3822 100%);
 }
 
 :root[data-theme='light'] .library-tile.tile-plum {
-  background: radial-gradient(ellipse 95% 95% at 30% 30%, #AE5A95 0%, #803B6D 60%, #5F2650 100%);
+  background: radial-gradient(ellipse 95% 95% at 30% 30%, #916482 0%, #68435C 60%, #452A3C 100%);
 }
 
 :root[data-theme='light'] .library-subtabs,
 :root[data-theme='light'] .search-box,
 :root[data-theme='light'] .playlist-form.glass-create-bar {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(244, 247, 255, 0.66) 100%);
-  border-color: rgba(255, 255, 255, 0.94);
+  background: var(--mote-glass-bg);
+  border-color: var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
-    0 8px 22px rgba(30, 58, 138, 0.06);
+    inset 0 -1px 1px rgba(20, 24, 22, 0.04),
+    0 8px 22px rgba(20, 24, 22, 0.06);
 }
 
 :root[data-theme='light'] .library-subtabs-indicator {
-  background: linear-gradient(155deg, rgba(24, 32, 52, 0.88) 0%, rgba(15, 20, 32, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: linear-gradient(155deg, #1D2320 0%, #0B0D0C 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.35),
-    0 6px 16px rgba(15, 23, 42, 0.18);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 6px 16px rgba(20, 24, 22, 0.16);
 }
 
 :root[data-theme='light'] .library-subtab.active {
-  color: #FFFFFF;
+  color: #F3F5F3;
 }
 
 :root[data-theme='light'] .library-options-trigger {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.38) 100%);
-  border-color: rgba(255, 255, 255, 0.94);
+  background: var(--mote-glass-pill);
+  border-color: var(--mote-glass-border);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 1),
-    0 4px 12px rgba(15, 23, 42, 0.06);
-  color: #0F141F;
+    0 4px 12px rgba(20, 24, 22, 0.06);
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .library-options-trigger.filtered {
-  border-color: rgba(37, 99, 235, 0.35);
-  background: linear-gradient(155deg, rgba(239, 246, 255, 0.86) 0%, rgba(219, 234, 254, 0.56) 100%);
+  border-color: rgba(52, 97, 75, 0.35);
+  background: linear-gradient(155deg, rgba(236, 244, 240, 0.90) 0%, rgba(214, 230, 221, 0.68) 100%);
 }
 
 :root[data-theme='light'] .library-options-popover {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(244, 248, 255, 0.82) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 238, 0.88) 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 22px 48px rgba(15, 23, 42, 0.16);
+    0 22px 48px rgba(20, 24, 22, 0.14);
 }
 
 :root[data-theme='light'] .library-options-head {
-  border-bottom-color: rgba(15, 23, 42, 0.07);
+  border-bottom-color: rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .library-options-segment {
-  background: rgba(210, 230, 248, 0.42);
+  background: rgba(210, 219, 213, 0.5);
   border-color: rgba(255, 255, 255, 0.92);
 }
 
 :root[data-theme='light'] .library-options-segment-pill {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.9) 0%, rgba(145, 215, 255, 0.56) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 58%),
+    var(--mote-btn-bg);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 1px #FFFFFF,
-    inset 0 -1px 4px rgba(0, 162, 255, 0.2),
-    0 3px 10px rgba(0, 90, 170, 0.16);
+    inset 0 1px 1px rgba(255, 255, 255, 0.36),
+    0 3px 10px rgba(52, 97, 75, 0.2);
 }
 
 :root[data-theme='light'] .library-options-segment button.active {
-  color: #0B132B;
+  color: var(--mote-btn-fg);
 }
 
 :root[data-theme='light'] .library-option-item:active {
-  background: rgba(15, 23, 42, 0.05);
+  background: rgba(20, 24, 22, 0.05);
 }
 
 :root[data-theme='light'] .library-option-item.selected {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563EB;
+  background: rgba(78, 133, 107, 0.12);
+  color: #34614B;
 }
 
 :root[data-theme='light'] .glass-create-btn {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.92) 0%, rgba(145, 215, 255, 0.58) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
-  color: #0B132B;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
+    var(--mote-btn-bg);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: var(--mote-btn-fg);
   box-shadow:
-    inset 0 1px 1px #FFFFFF,
-    inset 0 -2px 5px rgba(0, 162, 255, 0.22),
-    0 4px 12px rgba(0, 90, 170, 0.18);
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    0 4px 12px rgba(52, 97, 75, 0.20);
 }
 
 :root[data-theme='light'] .glass-create-btn:disabled {
-  background: rgba(15, 23, 42, 0.08);
-  border-color: rgba(15, 23, 42, 0.06);
-  color: rgba(15, 23, 42, 0.36);
+  background: rgba(20, 24, 22, 0.08);
+  border-color: rgba(20, 24, 22, 0.06);
+  color: rgba(20, 24, 22, 0.36);
   box-shadow: none;
 }
 
 :root[data-theme='light'] .filter-pill {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(235, 245, 255, 0.56) 100%);
-  border-color: rgba(255, 255, 255, 0.94);
-  box-shadow: inset 0 1px 1px #FFFFFF, 0 2px 8px rgba(15, 38, 82, 0.05);
+  background: var(--mote-glass-pill);
+  border-color: var(--mote-glass-border);
+  box-shadow: inset 0 1px 1px #FFFFFF, 0 2px 8px rgba(20, 24, 22, 0.05);
 }
 
 :root[data-theme='light'] .filter-pill.active {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.92) 0%, rgba(145, 215, 255, 0.58) 100%);
-  color: #0B132B;
-  border-color: rgba(255, 255, 255, 0.96);
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
+    var(--mote-btn-bg);
+  color: var(--mote-btn-fg);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 1px #FFFFFF,
-    inset 0 -2px 5px rgba(0, 162, 255, 0.22),
-    0 4px 12px rgba(0, 90, 170, 0.18);
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    0 4px 12px rgba(52, 97, 75, 0.20);
 }
 
 :root[data-theme='light'] .search-hero-card {
-  background: radial-gradient(ellipse 90% 85% at 25% 20%, rgba(59, 130, 246, 0.16) 0%, rgba(255, 255, 255, 0.86) 60%, rgba(238, 244, 255, 0.72) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: radial-gradient(ellipse 90% 85% at 25% 20%, rgba(78, 133, 107, 0.14) 0%, rgba(255, 255, 255, 0.90) 60%, rgba(230, 235, 232, 0.84) 100%);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 14px 32px rgba(37, 99, 235, 0.09);
+    0 14px 32px rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .search-hero-top {
-  color: #0F141F;
+  color: var(--mote-text-primary);
 }
 
 :root[data-theme='light'] .playlist-form:not(.glass-create-bar) input,
 :root[data-theme='light'] .details-field input,
 :root[data-theme='light'] .backup-modal-text {
-  background: rgba(255, 255, 255, 0.78);
-  border-color: rgba(255, 255, 255, 0.94);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.04);
+  background: rgba(255, 255, 255, 0.82);
+  border-color: var(--mote-glass-border);
+  box-shadow: inset 0 1px 2px rgba(20, 24, 22, 0.04), 0 4px 14px rgba(20, 24, 22, 0.04);
 }
 
 :root[data-theme='light'] .primary-btn {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.94) 0%, rgba(145, 215, 255, 0.60) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
-  color: #0B132B;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
+    var(--mote-btn-bg);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: var(--mote-btn-fg);
   box-shadow:
-    inset 0 1.5px 1px #FFFFFF,
-    inset 0 -2px 6px rgba(0, 162, 255, 0.24),
-    0 6px 16px rgba(0, 90, 170, 0.20);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.36),
+    inset 0 -2px 5px rgba(20, 24, 22, 0.16),
+    0 6px 16px rgba(52, 97, 75, 0.22);
 }
 
 :root[data-theme='light'] .primary-btn:disabled {
-  background: rgba(15, 23, 42, 0.08);
-  color: rgba(15, 23, 42, 0.38);
+  background: rgba(20, 24, 22, 0.08);
+  color: rgba(20, 24, 22, 0.38);
   box-shadow: none;
   opacity: 1;
 }
 
 :root[data-theme='light'] .secondary-btn {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.6) 100%);
-  border-color: rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1px 1px #FFFFFF, 0 4px 12px rgba(15, 23, 42, 0.05);
+  background: var(--mote-glass-pill);
+  border-color: var(--mote-glass-border);
+  box-shadow: inset 0 1px 1px #FFFFFF, 0 4px 12px rgba(20, 24, 22, 0.05);
 }
 
 :root[data-theme='light'] .sheet-overlay {
-  background: rgba(15, 23, 42, 0.22);
+  background: rgba(20, 24, 22, 0.22);
 }
 
 :root[data-theme='light'] .sheet-panel {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(242, 246, 255, 0.82) 100%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92) 0%, rgba(235, 240, 237, 0.88) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 -18px 46px rgba(15, 23, 42, 0.14);
+    0 -18px 46px rgba(20, 24, 22, 0.14);
 }
 
 :root[data-theme='light'] .sheet-handle {
-  background: rgba(15, 23, 42, 0.18);
+  background: rgba(20, 24, 22, 0.18);
 }
 
 :root[data-theme='light'] .song-action-menu,
 :root[data-theme='light'] .player-error,
 :root[data-theme='light'] .queue-notice {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(244, 248, 255, 0.84) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 238, 0.90) 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    0 20px 44px rgba(15, 23, 42, 0.15);
+    0 20px 44px rgba(20, 24, 22, 0.14);
 }
 
 :root[data-theme='light'] .menu-list {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.80) 0%, rgba(240, 244, 241, 0.60) 100%);
   border-color: rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1px 1px #FFFFFF, 0 4px 16px rgba(15, 23, 42, 0.04);
+  box-shadow: inset 0 1px 1px #FFFFFF, 0 4px 16px rgba(20, 24, 22, 0.04);
 }
 
 :root[data-theme='light'] .menu-list-item {
-  border-bottom-color: rgba(15, 23, 42, 0.06);
+  border-bottom-color: rgba(20, 24, 22, 0.06);
 }
 
 :root[data-theme='light'] .song-row::after {
-  background: rgba(15, 23, 42, 0.07);
+  background: rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .eq-bars span {
-  background: #FFFFFF;
+  background: #F3F5F3;
 }
 
 :root[data-theme='light'] .song-row.active {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.84) 0%, rgba(219, 234, 254, 0.64) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(220, 231, 225, 0.68) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
   box-shadow:
     inset 0 1px 1px #FFFFFF,
-    0 6px 16px rgba(37, 99, 235, 0.08);
+    0 6px 16px rgba(52, 97, 75, 0.09);
 }
 
 :root[data-theme='light'] .now-playing-topbar .icon-button-ghost,
 :root[data-theme='light'] .now-playing-topbar-title,
 :root[data-theme='light'] .player-skip,
 :root[data-theme='light'] .player-mode {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.54) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  color: #0F141F;
+  background: var(--mote-glass-pill);
+  border: 1px solid var(--mote-glass-border);
+  color: var(--mote-text-primary);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 1),
-    0 6px 16px rgba(15, 23, 42, 0.07);
+    0 6px 16px rgba(20, 24, 22, 0.07);
 }
 
 :root[data-theme='light'] .player-main-control {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(215, 244, 255, 0.94) 0%, rgba(145, 215, 255, 0.60) 100%);
-  border-color: rgba(255, 255, 255, 0.96);
-  color: #0B132B;
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 58%),
+    var(--mote-brand);
+  border-color: rgba(255, 255, 255, 0.78);
+  color: #F3F5F3;
   box-shadow:
-    inset 0 1.5px 1.5px #FFFFFF,
-    inset 0 -3px 8px rgba(0, 162, 255, 0.26),
-    0 12px 24px rgba(0, 90, 170, 0.24);
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.42),
+    inset 0 -3px 6px rgba(20, 24, 22, 0.16),
+    0 12px 24px rgba(52, 97, 75, 0.24);
 }
 
 :root[data-theme='light'] .player-mode[aria-pressed="true"] {
-  color: #2563EB;
-  background: linear-gradient(155deg, rgba(239, 246, 255, 0.85) 0%, rgba(219, 234, 254, 0.56) 100%);
-  border-color: rgba(37, 99, 235, 0.3);
+  color: #34614B;
+  background: linear-gradient(155deg, rgba(236, 244, 240, 0.92) 0%, rgba(214, 230, 221, 0.72) 100%);
+  border-color: rgba(52, 97, 75, 0.34);
 }
 
 :root[data-theme='light'] .player-art-frame {
   border-color: rgba(255, 255, 255, 0.9);
   box-shadow:
-    0 22px 46px rgba(15, 23, 42, 0.18),
+    0 22px 46px rgba(20, 24, 22, 0.16),
     inset 0 1px 1px rgba(255, 255, 255, 0.92);
 }
 
-:root[data-theme='light'] .now-playing-backdrop-img {
-  opacity: 0.52;
-}
-
 :root[data-theme='light'] .now-playing-backdrop-fallback {
-  opacity: 0.52;
+  opacity: 0.65;
 }
 
 :root[data-theme='light'] .mini-top-progress {
-  background: rgba(15, 23, 42, 0.08);
+  background: rgba(20, 24, 22, 0.08);
 }
 
 :root[data-theme='light'] .np-particles-layer {
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 :root[data-theme='light'] .np-particle {
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  background: radial-gradient(circle, rgba(78, 133, 107, 0.36) 0%, rgba(20, 24, 22, 0.12) 48%, transparent 72%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.40);
 }
 
 :root[data-theme='light'] .selection-topbar {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.95) 0%, rgba(242, 246, 255, 0.92) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 242, 238, 0.94) 100%);
   border-color: rgba(255, 255, 255, 0.98);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 1),
-    0 12px 28px rgba(15, 23, 42, 0.12);
+    0 12px 28px rgba(20, 24, 22, 0.12);
 }
 
 :root[data-theme='light'] .selection-dock {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(242, 246, 255, 0.86) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 238, 0.90) 100%);
   border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
-    0 16px 38px rgba(30, 41, 59, 0.14);
+    inset 0 -1px 1px rgba(20, 24, 22, 0.04),
+    0 16px 38px rgba(20, 24, 22, 0.14);
 }
 
 :root[data-theme='light'] .selection-action-btn:active {
-  background: rgba(15, 23, 42, 0.06);
+  background: rgba(20, 24, 22, 0.06);
 }
 
 :root[data-theme='light'] .selection-check {
-  color: #FFFFFF;
+  color: #F3F5F3;
 }

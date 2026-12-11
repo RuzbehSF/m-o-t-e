@@ -177,13 +177,7 @@
   />
 {/if}
 
-<div
-  class="app-shell"
-  style:--cover-accent-1={player.coverAccentStops[0]}
-  style:--cover-accent-2={player.coverAccentStops[1]}
-  style:--cover-accent-3={player.coverAccentStops[2]}
-  style:--cover-progress-grad={`linear-gradient(90deg, ${player.coverAccentStops[0]} 0%, ${player.coverAccentStops[1]} 50%, ${player.coverAccentStops[2]} 100%)`}
->
+<div class="app-shell">
   <main
     class="content"
     class:in-home={nav.tab === 'Home' && !nav.settings}

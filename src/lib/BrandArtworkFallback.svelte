@@ -14,12 +14,12 @@
   } = $props();
 
   const FALLBACK_PALETTES: [string, string, string][] = [
-    ['#3B82F6', '#38BDF8', '#818CF8'],
-    ['#A855F7', '#EC4899', '#F43F5E'],
-    ['#10B981', '#14B8A6', '#38BDF8'],
-    ['#F59E0B', '#F97316', '#EF4444'],
-    ['#6366F1', '#A855F7', '#38BDF8'],
-    ['#F43F5E', '#FB923C', '#FACC15'],
+    ['#4E856B', '#74B093', '#A8CBB8'],
+    ['#3E6E58', '#5D9B7E', '#86C7AA'],
+    ['#4B685B', '#739585', '#B0C8BC'],
+    ['#34614B', '#4E856B', '#74B093'],
+    ['#557063', '#84A393', '#C0D4C9'],
+    ['#2E5341', '#4E856B', '#86C7AA'],
   ];
 
   const isHero = $derived(variant === 'hero');
@@ -55,9 +55,9 @@
           <stop offset="100%" stop-color={palette[2]} stop-opacity="0" />
         </radialGradient>
         <linearGradient id={`moteVinylSheen-${gradSuffix}`} x1="48" y1="42" x2="192" y2="198" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#1A2030" />
-          <stop offset="46%" stop-color="#0E111A" />
-          <stop offset="100%" stop-color="#151926" />
+          <stop offset="0%" stop-color="#1D2320" />
+          <stop offset="46%" stop-color="#0B0D0C" />
+          <stop offset="100%" stop-color="#151917" />
         </linearGradient>
         <linearGradient id={`moteOrbitBack-${gradSuffix}`} x1="14" y1="120" x2="226" y2="120" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stop-color={palette[0]} stop-opacity="0.52" />
@@ -111,8 +111,8 @@
 
         <!-- Center Vinyl Label & Spindle Hole -->
         <circle cx="120" cy="120" r="17" fill={palette[0]} fill-opacity="0.22" />
-        <circle cx="120" cy="120" r="14.5" fill="#FFFFFF" />
-        <circle cx="120" cy="120" r="2.3" fill="#06070A" />
+        <circle cx="120" cy="120" r="14.5" fill="#E5EBE7" />
+        <circle cx="120" cy="120" r="2.3" fill="#0B0D0C" />
       </g>
 
       <!-- Fixed tilted Saturn ring (front half) + planet dot -->
@@ -143,10 +143,10 @@
           stroke-linecap="round"
         />
       </g>
-      <!-- Central vinyl disc & crisp white label -->
-      <circle cx="50" cy="50" r="27" fill="#121622" stroke={palette[0]} stroke-opacity="0.38" stroke-width="1.4" />
-      <circle cx="50" cy="50" r="7" fill="#FFFFFF" />
-      <circle cx="50" cy="50" r="1.4" fill="#06070A" />
+      <!-- Central vinyl disc & crisp sage-ivory label -->
+      <circle cx="50" cy="50" r="27" fill="#151917" stroke={palette[0]} stroke-opacity="0.38" stroke-width="1.4" />
+      <circle cx="50" cy="50" r="7" fill="#E5EBE7" />
+      <circle cx="50" cy="50" r="1.4" fill="#0B0D0C" />
       <!-- Front orbital arc & satellite dot -->
       <g transform="rotate(-26 50 50)">
         <path
@@ -171,9 +171,9 @@
     height: 100%;
     overflow: hidden;
     background:
-      radial-gradient(circle at 28% 24%, color-mix(in srgb, var(--fb-c1, #3B82F6) 24%, transparent), transparent 65%),
-      radial-gradient(circle at 76% 78%, color-mix(in srgb, var(--fb-c2, #38BDF8) 18%, transparent), transparent 65%),
-      #0B0D14;
+      radial-gradient(circle at 28% 24%, color-mix(in srgb, var(--fb-c1, #4E856B) 22%, transparent), transparent 65%),
+      radial-gradient(circle at 76% 78%, color-mix(in srgb, var(--fb-c2, #74B093) 16%, transparent), transparent 65%),
+      #0B0D0C;
     color: var(--mote-text-secondary);
   }
   .mote-artwork-fallback.hero {

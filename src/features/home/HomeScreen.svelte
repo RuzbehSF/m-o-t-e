@@ -76,7 +76,7 @@
       <DotMatrixText
         value={player.playback?.hasTrack ? formatTime(player.playback.positionMs) : heroTrackCount}
         height={34}
-        color={theme.themeMode === 'light' ? '#0F141F' : '#FFFFFF'}
+        color={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'}
         unit={player.playback?.hasTrack ? '' : '°'}
       />
     </div>
@@ -86,21 +86,21 @@
 
     <svg class="atmos-arc-svg" viewBox="0 0 280 80" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="moteGoldArcFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#E8B949" stop-opacity="0.34" />
-          <stop offset="100%" stop-color="#E8B949" stop-opacity="0" />
+        <linearGradient id="moteSageArcFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#4E856B" stop-opacity={theme.themeMode === 'light' ? '0.28' : '0.32'} />
+          <stop offset="100%" stop-color="#4E856B" stop-opacity="0" />
         </linearGradient>
       </defs>
-      <path d="M 6 64 Q 140 -40 274 64" stroke={theme.themeMode === 'light' ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)'} stroke-width="1" />
-      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteGoldArcFill)" />
-      <path d="M 24 64 Q 140 -26 256 64" stroke={theme.themeMode === 'light' ? 'rgba(217, 155, 38, 0.45)' : 'rgba(232, 185, 73, 0.35)'} stroke-width="1.3" stroke-linecap="round" />
-      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY}`} stroke="#F4C95D" stroke-width="2" stroke-linecap="round" />
-      <line x1={dotX} y1={dotY} x2={dotX} y2={arcBaseY} stroke="rgba(244, 201, 93, 0.6)" stroke-width="1" stroke-dasharray="2.5 2.5" />
-      <circle cx={arcStartX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
-      <circle cx={arcEndX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
-      <circle cx={dotX} cy={arcBaseY} r="2.6" fill="#F4C95D" />
-      <circle cx={dotX} cy={dotY} r="8" fill="rgba(244, 201, 93, 0.25)" />
-      <circle cx={dotX} cy={dotY} r="4.2" fill="#F4C95D" />
+      <path d="M 6 64 Q 140 -40 274 64" stroke={theme.themeMode === 'light' ? 'rgba(20, 24, 22, 0.14)' : 'rgba(229, 235, 231, 0.14)'} stroke-width="1" />
+      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteSageArcFill)" />
+      <path d="M 24 64 Q 140 -26 256 64" stroke={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.35)' : 'rgba(116, 176, 147, 0.32)'} stroke-width="1.3" stroke-linecap="round" />
+      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY}`} stroke={theme.themeMode === 'light' ? '#34614B' : '#74B093'} stroke-width="2" stroke-linecap="round" />
+      <line x1={dotX} y1={dotY} x2={dotX} y2={arcBaseY} stroke={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.55)' : 'rgba(116, 176, 147, 0.55)'} stroke-width="1" stroke-dasharray="2.5 2.5" />
+      <circle cx={arcStartX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} />
+      <circle cx={arcEndX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} />
+      <circle cx={dotX} cy={arcBaseY} r="2.6" fill={theme.themeMode === 'light' ? '#34614B' : '#74B093'} />
+      <circle cx={dotX} cy={dotY} r="8" fill={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.2)' : 'rgba(116, 176, 147, 0.24)'} />
+      <circle cx={dotX} cy={dotY} r="4.2" fill={theme.themeMode === 'light' ? '#34614B' : '#74B093'} />
     </svg>
 
     <div class="atmos-metrics-3col">
@@ -139,7 +139,7 @@
         <DotMatrixText
           value={player.playback?.hasTrack && player.playback.durationMs > 0 ? formatTime(player.playback.durationMs) : heroTrackCount}
           height={26}
-          color="#FFFFFF"
+          color={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'}
           unit={player.playback?.hasTrack ? 'min' : 'tracks'}
         />
         <MoteWave playing={player.playback?.playing ?? false} motionReduced={theme.motionReduced} className="cobalt-wave" />

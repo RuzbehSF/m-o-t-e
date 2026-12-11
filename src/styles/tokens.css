@@ -4,15 +4,24 @@
   font-optical-sizing: auto;
   color-scheme: dark;
 
-  /* Official MOTE Color Palette */
-  --mote-bg: #06070A;
-  --mote-surface: #11131A;
-  --mote-surface-secondary: #191C26;
-  --mote-border: rgba(255, 255, 255, 0.12);
-  --mote-text-primary: #FFFFFF;
-  --mote-text-secondary: #949BA8;
-  --mote-text-disabled: #585F6E;
-  --mote-accent: #E8B949;
+  /* Official Quiet Sage + Mineral Liquid Glass Color Palette */
+  --mote-bg: #0B0D0C;
+  --mote-surface: #151917;
+  --mote-surface-secondary: #1D2320;
+  --mote-border: #242B27;
+  --mote-text-primary: #E5EBE7;
+  --mote-text-secondary: #7E8C84;
+  --mote-text-disabled: #55625B;
+  --mote-brand: #4E856B;
+  --mote-accent: #74B093;
+  --mote-btn-bg: #34614B;
+  --mote-btn-fg: #F3F5F3;
+  --mote-progress-grad: linear-gradient(90deg, #4E856B 0%, #74B093 100%);
+  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(134, 199, 170, 0.08), rgba(134, 199, 170, 0) 58%), linear-gradient(160deg, rgba(24, 30, 27, 0.90) 0%, rgba(13, 16, 15, 0.95) 100%);
+  --mote-glass-pill: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 60%), rgba(229, 235, 231, 0.06);
+  --mote-glass-border: rgba(229, 235, 231, 0.15);
+  --mote-glass-rim: rgba(134, 199, 170, 0.24);
+  --mote-glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
 
   /* Layout & Glass Geometry */
   --mote-gutter: 24px;
@@ -54,12 +63,21 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --mote-bg: #EEF2FA;
-  --mote-surface: rgba(255, 255, 255, 0.58);
-  --mote-surface-secondary: rgba(255, 255, 255, 0.82);
-  --mote-border: rgba(15, 23, 42, 0.08);
-  --mote-text-primary: #0F141F;
-  --mote-text-secondary: #535E74;
-  --mote-text-disabled: #8B96AB;
-  --mote-accent: #2563EB;
+  --mote-bg: #F3F5F3;
+  --mote-surface: #E6EBE8;
+  --mote-surface-secondary: #DCE4DF;
+  --mote-border: #D2DBD5;
+  --mote-text-primary: #141816;
+  --mote-text-secondary: #5E6B64;
+  --mote-text-disabled: #8A968F;
+  --mote-brand: #4E856B;
+  --mote-accent: #34614B;
+  --mote-btn-bg: #34614B;
+  --mote-btn-fg: #F3F5F3;
+  --mote-progress-grad: linear-gradient(90deg, #34614B 0%, #4E856B 100%);
+  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0) 58%), linear-gradient(160deg, rgba(243, 245, 243, 0.92) 0%, rgba(226, 233, 229, 0.86) 100%);
+  --mote-glass-pill: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%), rgba(230, 235, 232, 0.72);
+  --mote-glass-border: rgba(255, 255, 255, 0.94);
+  --mote-glass-rim: rgba(78, 133, 107, 0.22);
+  --mote-glass-shadow: 0 12px 30px rgba(20, 24, 22, 0.08);
 }

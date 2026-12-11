@@ -25,11 +25,11 @@
     <strong class="balance-total">{totalTracks}</strong>
     <span class="balance-sub">{Math.round(completeness * 100)}% metadata completeness</span>
     <svg class="balance-arc-svg" viewBox="0 0 240 66" fill="none" aria-hidden="true">
-      <path d="M 18 54 Q 120 -14 222 54" stroke="#292521" stroke-width="1.5" stroke-linecap="round" />
-      <path d={`M 18 54 Q ${(18 + completeness * 102).toFixed(1)} ${(54 - completeness * 34).toFixed(1)} ${arcX} ${arcY}`} stroke="#DCC4A5" stroke-width="2" stroke-linecap="round" />
-      <circle cx="18" cy="54" r="3" fill="#68615A" />
-      <circle cx="222" cy="54" r="3" fill="#68615A" />
-      <circle cx={arcX} cy={arcY} r="4.5" fill="#F0E4D5" stroke="#080807" stroke-width="1.5" />
+      <path d="M 18 54 Q 120 -14 222 54" stroke="var(--mote-border)" stroke-width="1.5" stroke-linecap="round" />
+      <path d={`M 18 54 Q ${(18 + completeness * 102).toFixed(1)} ${(54 - completeness * 34).toFixed(1)} ${arcX} ${arcY}`} stroke="var(--mote-accent)" stroke-width="2" stroke-linecap="round" />
+      <circle cx="18" cy="54" r="3" fill="var(--mote-text-secondary)" />
+      <circle cx="222" cy="54" r="3" fill="var(--mote-text-secondary)" />
+      <circle cx={arcX} cy={arcY} r="4.5" fill="var(--mote-text-primary)" stroke="var(--mote-bg)" stroke-width="1.5" />
     </svg>
     <div class="metric-strip-3col">
       <div><strong>{library.libraryStatsData?.albumCount ?? library.albums.length}</strong><span>albums</span></div>

@@ -15,24 +15,15 @@
 </script>
 
 <span class="mote-logo" class:stacked={wordmarkBelow} class:reveal>
-  <svg
+  <img
+    class="logo-mark"
+    src="/mote-logo.png"
     width={size}
     height={size}
-    viewBox="0 0 256 256"
-    fill="none"
+    alt=""
     aria-hidden="true"
-  >
-    <path
-      class="logo-hills"
-      pathLength="100"
-      d="M 28 190 V 116 A 50 50 0 0 1 128 116 A 50 50 0 0 1 228 116 V 190"
-      stroke="currentColor"
-      stroke-width="24"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-    <circle class="logo-mote" cx="128" cy="176" r="26" fill="var(--mote-accent, #DCC4A5)" />
-  </svg>
+    decoding="async"
+  />
   {#if showWordmark}
     <span class="mote-wordmark" style:font-size={`${wordmarkSize}px`}>mote</span>
   {/if}
@@ -45,6 +36,11 @@
     gap: 10px;
     color: var(--mote-text-primary);
     user-select: none;
+  }
+  .mote-logo .logo-mark {
+    display: block;
+    object-fit: contain;
+    flex: none;
   }
   .mote-logo.stacked {
     flex-direction: column;
@@ -60,25 +56,14 @@
   .mote-logo.stacked .mote-wordmark {
     padding-inline-start: 0.28em;
   }
-  .mote-logo.reveal .logo-hills {
-    stroke-dasharray: 100;
-    stroke-dashoffset: 100;
-    animation: moteRevealHills 540ms var(--mote-ease-decel) both;
-  }
-  .mote-logo.reveal .logo-mote {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: moteRevealDot 280ms var(--mote-ease-decel) 260ms both;
+  .mote-logo.reveal .logo-mark {
+    animation: moteRevealLogo 520ms var(--mote-ease-decel) both;
   }
   .mote-logo.reveal .mote-wordmark {
-    animation: moteRevealWord 420ms var(--mote-ease-decel) 440ms both;
+    animation: moteRevealWord 420ms var(--mote-ease-decel) 240ms both;
   }
-  @keyframes moteRevealHills {
-    from { stroke-dashoffset: 100; }
-    to { stroke-dashoffset: 0; }
-  }
-  @keyframes moteRevealDot {
-    from { opacity: 0; transform: scale(0.6); }
+  @keyframes moteRevealLogo {
+    from { opacity: 0; transform: scale(0.86); }
     to { opacity: 1; transform: scale(1); }
   }
   @keyframes moteRevealWord {

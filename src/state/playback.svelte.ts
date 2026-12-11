@@ -22,10 +22,8 @@ import {
   type QueuePage,
 } from '../lib/audio';
 import {
-  extractArtworkAnalysis,
   getCurrentArtworkUrl,
   prepareArtworkImage,
-  type ArtworkAnalysis,
 } from '../lib/artwork';
 import { readBrowserAudioMetadata, sanitizeTagText } from '../lib/browser-audio-metadata';
 import {
@@ -47,43 +45,6 @@ import { library } from './library.svelte';
 import { nav } from './navigation.svelte';
 import { search } from './search.svelte';
 import { theme } from './theme.svelte';
-import type { CoverlessPalette } from './types';
-
-export const COVERLESS_PALETTES: CoverlessPalette[] = [
-  {
-    stops: ['#3B82F6', '#38BDF8', '#818CF8'],
-    particles: ['rgba(59, 130, 246, 0.55)', 'rgba(56, 189, 248, 0.5)', 'rgba(129, 140, 248, 0.5)', 'rgba(224, 242, 254, 0.45)'],
-  },
-  {
-    stops: ['#A855F7', '#EC4899', '#F43F5E'],
-    particles: ['rgba(168, 85, 247, 0.55)', 'rgba(236, 72, 153, 0.5)', 'rgba(244, 63, 94, 0.48)', 'rgba(253, 230, 244, 0.45)'],
-  },
-  {
-    stops: ['#10B981', '#14B8A6', '#38BDF8'],
-    particles: ['rgba(16, 185, 129, 0.55)', 'rgba(20, 184, 166, 0.5)', 'rgba(56, 189, 248, 0.48)', 'rgba(209, 250, 229, 0.45)'],
-  },
-  {
-    stops: ['#F59E0B', '#F97316', '#EF4444'],
-    particles: ['rgba(245, 158, 11, 0.55)', 'rgba(249, 115, 22, 0.5)', 'rgba(239, 68, 68, 0.48)', 'rgba(254, 243, 199, 0.45)'],
-  },
-  {
-    stops: ['#6366F1', '#A855F7', '#38BDF8'],
-    particles: ['rgba(99, 102, 241, 0.55)', 'rgba(168, 85, 247, 0.5)', 'rgba(56, 189, 248, 0.48)', 'rgba(224, 231, 255, 0.45)'],
-  },
-  {
-    stops: ['#F43F5E', '#FB923C', '#FACC15'],
-    particles: ['rgba(244, 63, 94, 0.55)', 'rgba(251, 146, 60, 0.5)', 'rgba(250, 204, 21, 0.48)', 'rgba(255, 237, 213, 0.45)'],
-  },
-];
-
-export function getCoverlessPalette(seed: string): CoverlessPalette {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return COVERLESS_PALETTES[(hash >>> 0) % COVERLESS_PALETTES.length];
-}
 
 export const NP_PARTICLES = Array.from({ length: 6 }, (_, i) => ({
   x: ((i * 37 + 11) % 88) + 6,
@@ -124,7 +85,6 @@ class PlaybackStore {
   // Playback State
   playback = $state<PlaybackState | null>(null);
   playerArtwork = $state<string | null>(null);
-  playerBackdropArtwork = $state<string | null>(null);
   previousPlayerArtwork = $state<string | null>(null);
   playerArtworkResolvedKey = $state('');
   private artworkCrossfadeTimer: number | null = null;
@@ -140,10 +100,6 @@ class PlaybackStore {
   nowPlayingArtEl = $state<HTMLElement | null>(null);
   nowPlayingMetaEl = $state<HTMLElement | null>(null);
   nowPlayingPlayEl = $state<HTMLElement | null>(null);
-
-  coverParticleColors = $state<string[]>(COVERLESS_PALETTES[0].particles);
-  coverAccentStops = $state<[string, string, string]>(COVERLESS_PALETTES[0].stops);
-  readonly paletteCache = new Map<string, ArtworkAnalysis>();
 
   // Artwork swipe / double-tap
   private artSwipeStartX = 0;
@@ -280,14 +236,8 @@ class PlaybackStore {
     const identity = this.currentArtworkIdentity;
     const key = identity?.artworkKey ?? '';
     const trackId = identity?.trackId ?? null;
-    const seed = String(trackId ?? key ?? 'mote');
-    const fallback = getCoverlessPalette(seed);
 
-    const commitArtwork = (
-      nextArt: string | null,
-      resolvedKey: string,
-      analysis: ArtworkAnalysis = { ...fallback, backdrop: null },
-    ) => {
+    const commitArtwork = (nextArt: string | null, resolvedKey: string) => {
       const currentArt = this.playerArtwork;
       if (this.artworkCrossfadeTimer !== null) {
         window.clearTimeout(this.artworkCrossfadeTimer);
@@ -310,15 +260,12 @@ class PlaybackStore {
       } else {
         this.previousPlayerArtwork = null;
       }
-      this.coverParticleColors = analysis.particles;
-      this.coverAccentStops = analysis.stops;
-      this.playerBackdropArtwork = analysis.backdrop;
       this.playerArtwork = nextArt;
       this.playerArtworkResolvedKey = resolvedKey;
     };
 
     if (!key) {
-      commitArtwork(null, '', { ...fallback, backdrop: null });
+      commitArtwork(null, '');
       return;
     }
 
@@ -327,7 +274,7 @@ class PlaybackStore {
       : (nativeAudioAvailable ? getCurrentArtworkUrl(trackId, key, 512) : null);
 
     if (!sourceUrl) {
-      commitArtwork(null, key, { ...fallback, backdrop: null });
+      commitArtwork(null, key);
       return;
     }
 
@@ -335,27 +282,10 @@ class PlaybackStore {
     void prepareArtworkImage(sourceUrl)
       .then(prepared => {
         if (cancelled) return;
-        if (!prepared) {
-          commitArtwork(null, key, { ...fallback, backdrop: null });
-          return;
-        }
-        let analysis = this.paletteCache.get(key);
-        if (analysis) {
-          this.paletteCache.delete(key);
-          this.paletteCache.set(key, analysis);
-        } else {
-          analysis = extractArtworkAnalysis(prepared.image, fallback);
-          this.paletteCache.set(key, analysis);
-          while (this.paletteCache.size > 32) {
-            const oldest = this.paletteCache.keys().next().value;
-            if (oldest !== undefined) this.paletteCache.delete(oldest);
-            else break;
-          }
-        }
-        commitArtwork(prepared.src, key, analysis);
+        commitArtwork(prepared?.src ?? null, key);
       })
       .catch(() => {
-        if (!cancelled) commitArtwork(null, key, { ...fallback, backdrop: null });
+        if (!cancelled) commitArtwork(null, key);
       });
     return () => { cancelled = true; };
   };

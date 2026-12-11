@@ -122,7 +122,7 @@
           <MoteLogo size={22} />
         </div>
         <div class="search-hero-mid">
-          <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={28} color={theme.themeMode === 'light' ? '#0F141F' : '#FFFFFF'} unit="°" />
+          <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={28} color={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} unit="°" />
           <MoteWave playing={player.playback?.playing ?? false} motionReduced={theme.motionReduced} className="cobalt-wave" />
         </div>
         <p class="search-hero-sub">Search songs, albums and artists across your offline collection.</p>

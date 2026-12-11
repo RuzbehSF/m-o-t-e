@@ -152,14 +152,14 @@
           y1={tick.y1}
           x2={tick.x2}
           y2={tick.y2}
-          stroke={tick.filled ? 'rgba(255, 255, 255, 0.94)' : 'rgba(255, 255, 255, 0.24)'}
+          stroke={tick.filled ? 'var(--mote-accent)' : 'var(--mote-border)'}
           stroke-width="1.6"
           stroke-linecap="round"
         />
       {/each}
-      <path d={trackArcPath} stroke="rgba(255, 255, 255, 0.2)" stroke-width="1.8" stroke-linecap="round" />
-      <path d={activeArcPath} stroke="rgba(255, 255, 255, 0.92)" stroke-width="2.4" stroke-linecap="round" />
-      <circle cx={thumbPoint.x} cy={thumbPoint.y} r="5" fill="#FFFFFF" stroke="rgba(56, 36, 56, 0.85)" stroke-width="2" />
+      <path d={trackArcPath} stroke="var(--mote-border)" stroke-width="1.8" stroke-linecap="round" />
+      <path d={activeArcPath} stroke="var(--mote-accent)" stroke-width="2.4" stroke-linecap="round" />
+      <circle cx={thumbPoint.x} cy={thumbPoint.y} r="5" fill="var(--mote-text-primary)" stroke="var(--mote-bg)" stroke-width="2" />
     </svg>
 
     <div class="radial-center-controls">
@@ -176,7 +176,7 @@
         <DotMatrixText
           value={active && !endOfTrack && remainingMs > 0 ? formatTime(remainingMs) : String(selectedMinutes)}
           height={26}
-          color="#FFFFFF"
+          color="var(--mote-text-primary)"
           unit={active && !endOfTrack && remainingMs > 0 ? '' : 'm'}
         />
         <span>{active ? (endOfTrack ? 'end of track' : 'remaining') : 'sleep in'}</span>
@@ -283,12 +283,10 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: 1px solid rgba(190, 228, 255, 0.30);
-    background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 60%),
-      rgba(130, 190, 255, 0.14);
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.38);
-    color: #F1F7FF;
+    border: 1px solid var(--mote-glass-border);
+    background: var(--mote-glass-pill);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
+    color: var(--mote-text-primary);
     display: grid;
     place-items: center;
     cursor: pointer;
@@ -310,7 +308,7 @@
 
   .radial-readout span {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--mote-text-secondary);
     letter-spacing: 0.06em;
   }
 
@@ -322,17 +320,17 @@
   }
 
   .radial-presets-row :global(.filter-pill) {
-    background: rgba(130, 190, 255, 0.10);
-    border-color: rgba(190, 228, 255, 0.22);
-    color: rgba(241, 247, 255, 0.86);
+    background: var(--mote-glass-pill);
+    border-color: var(--mote-glass-border);
+    color: var(--mote-text-primary);
   }
 
   .radial-presets-row :global(.filter-pill.active) {
     background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0) 58%),
-      rgba(110, 190, 255, 0.30);
-    border-color: rgba(205, 238, 255, 0.55);
-    color: #F1F7FF;
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
+      var(--mote-btn-bg);
+    border-color: rgba(134, 199, 170, 0.38);
+    color: var(--mote-btn-fg);
   }
 
   .radial-actions {

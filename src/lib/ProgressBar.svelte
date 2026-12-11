@@ -233,14 +233,12 @@
     transform: translateX(-50%);
     padding: 3px 9px;
     border-radius: 999px;
-    background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%),
-      rgba(16, 30, 56, 0.90);
-    border: 1px solid rgba(190, 228, 255, 0.42);
+    background: var(--mote-glass-bg);
+    border: 1px solid var(--mote-glass-rim);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.48),
-      0 6px 16px rgba(0, 12, 36, 0.42);
-    color: #F1F7FF;
+      inset 0 1px 1px rgba(255, 255, 255, 0.26),
+      0 6px 16px rgba(0, 0, 0, 0.32);
+    color: var(--mote-text-primary);
     font-size: 11px;
     font-weight: 500;
     line-height: 1.2;
@@ -275,13 +273,13 @@
     width: 100%;
     height: 4px;
     border-radius: 999px;
-    background: rgba(160, 215, 255, 0.18);
-    box-shadow: inset 0 1px 2px rgba(0, 10, 30, 0.35);
+    background: rgba(126, 140, 132, 0.22);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
   }
   .progress-fill {
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #7EE8FF 0%, #00A2FF 100%);
+    background: var(--mote-progress-grad, linear-gradient(90deg, #4E856B 0%, #74B093 100%));
   }
   .progress-thumb {
     position: absolute;
@@ -291,11 +289,11 @@
     border-radius: 50%;
     background:
       radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%),
-      rgba(165, 224, 255, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.9);
+      #E5EBE7;
+    border: 1px solid rgba(134, 199, 170, 0.72);
     box-shadow:
       inset 0 1px 1px #FFFFFF,
-      0 2px 8px rgba(0, 140, 255, 0.45);
+      0 2px 8px rgba(52, 97, 75, 0.40);
     transform: translate(-50%, -50%) scale(0.9);
     transition: transform var(--mote-duration-tap) var(--mote-ease-decel);
   }

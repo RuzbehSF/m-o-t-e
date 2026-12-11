@@ -52,27 +52,27 @@ void main(){
  float pm=smoothstep(1.,-1.,dp);float dm=smoothstep(1.,-1.,dd)*smoothstep(1.,-2.,dp);
  float fm=smoothstep(1.,-1.,fd)*pm;
  float depth=clamp((p.y-uPill.y)/uPill.w,0.,1.);
- vec3 wc=mix(mix(vec3(.50,.93,1.),vec3(0.,.62,1.),depth),mix(vec3(.18,.72,1.),vec3(0.,.36,.80),depth),uDark);
+ vec3 wc=mix(mix(vec3(.455,.690,.576),vec3(.204,.380,.294),depth),mix(vec3(.306,.522,.420),vec3(.157,.278,.220),depth),uDark);
  float cw=(fm>.001)?caus((p+n.xy*8.)*.09,uTime*.8):0.;
- wc+=vec3(.75,.95,1.)*smoothstep(.55,1.,cw)*.32;
- wc=mix(wc,vec3(1.),fm*(1.-smoothstep(0.,2.5,-fd))*.7);
- float wa=fm*(.78+.1*uDark);
+ wc+=vec3(.74,.90,.82)*smoothstep(.55,1.,cw)*.28;
+ wc=mix(wc,vec3(.95,.97,.96),fm*(1.-smoothstep(0.,2.5,-fd))*.62);
+ float wa=fm*(.80+.08*uDark);
  vec3 c=wc*wa;float a=wa;
- float sh=smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.2+.1*uDark);
- c=vec3(0.,.14,.36)*sh+c*(1.-sh);a=sh+a*(1.-sh);
- float pa=clamp(pm*(fres*.5+spec*.9+spec2),0.,1.);
- c=mix(vec3(1.),irid,.5*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
+ float sh=smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.18+.1*uDark);
+ c=vec3(.02,.04,.03)*sh+c*(1.-sh);a=sh+a*(1.-sh);
+ float pa=clamp(pm*(fres*.45+spec*.85+spec2),0.,1.);
+ c=mix(vec3(1.),irid,.22*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
  float th=lens(dd,11.);
  float cs=(th*dm>.001)?caus((p+n.xy*th*18.)*.085,uTime*.9):0.;
- vec3 tint=mix(vec3(.86,.96,1.),vec3(.80,.92,1.),uDark);
+ vec3 tint=mix(vec3(.94,.96,.95),vec3(.85,.90,.88),uDark);
  float rim=dm*(1.-smoothstep(0.,8.,-dd));
  float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
  float body=.5+.5*clamp(-n.y*3.,-1.,1.);
- float da=dm*(mix(.62,.76,uDark)+.18*body);vec3 dc=mix(tint,vec3(1.),body*.6);
- float la=rim*.3;vec3 lc=mix(vec3(0.,.42,.78),vec3(.1,.55,.95),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
- la=clamp(cres*.7+smoothstep(.6,1.,cs)*.28*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+ float da=dm*(mix(.62,.76,uDark)+.18*body);vec3 dc=mix(tint,vec3(1.),body*.65);
+ float la=rim*.20;vec3 lc=mix(vec3(.306,.522,.420),vec3(.525,.780,.667),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
+ la=clamp(cres*.7+smoothstep(.6,1.,cs)*.24*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
  la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
- la=dm*smoothstep(-2.,0.,dd)*.4;dc=mix(vec3(1.),irid,.35)*la+dc*(1.-la);da=la+da*(1.-la);
+ la=dm*smoothstep(-2.,0.,dd)*.35;dc=mix(vec3(1.),lc,.28)*la+dc*(1.-la);da=la+da*(1.-la);
  c=dc+c*(1.-da);a=da+a*(1.-da);
  gl_FragColor=vec4(c,a);
 }`;
@@ -669,8 +669,8 @@ void main(){
   .nimbus-toggle {
     --t-tint: rgba(255, 255, 255, 0.24);
     --t-rim: rgba(255, 255, 255, 0.85);
-    --t-ico-off: #E89A12;
-    --t-ico-on: #0B132B;
+    --t-ico-off: #34614B;
+    --t-ico-on: #141816;
     position: relative;
     display: inline-block;
     flex: none;
@@ -690,14 +690,14 @@ void main(){
   }
 
   .nimbus-toggle[data-tone='dark'] {
-    --t-tint: rgba(12, 20, 42, 0.42);
-    --t-rim: rgba(255, 255, 255, 0.32);
-    --t-ico-off: #FFC24A;
-    --t-ico-on: #EAF4FF;
+    --t-tint: rgba(11, 13, 12, 0.42);
+    --t-rim: rgba(229, 235, 231, 0.26);
+    --t-ico-off: #74B093;
+    --t-ico-on: #E5EBE7;
   }
 
   .nimbus-toggle:focus-visible {
-    outline: 2px solid #00A2FF;
+    outline: 2px solid var(--mote-accent, #74B093);
     outline-offset: 3px;
   }
 
@@ -714,11 +714,11 @@ void main(){
     overflow: hidden;
     background: var(--t-tint);
     box-shadow:
-      inset 0 2px 5px rgba(0, 40, 90, 0.16),
+      inset 0 2px 5px rgba(20, 24, 22, 0.14),
       inset 0 -1px 1px var(--t-rim),
       inset 0 0 0 1px rgba(255, 255, 255, 0.28),
       0 1px 0 rgba(255, 255, 255, 0.45),
-      0 8px 18px -12px rgba(0, 40, 90, 0.42);
+      0 8px 18px -12px rgba(20, 24, 22, 0.32);
   }
 
   .nimbus-toggle[data-tone='dark'] .nt-glass {
@@ -758,7 +758,7 @@ void main(){
     left: 2px;
     top: 2px;
     bottom: 2px;
-    background: linear-gradient(180deg, #7EE8FF, #00A2FF);
+    background: linear-gradient(180deg, #74B093, #34614B);
     opacity: 0.85;
   }
 
@@ -767,26 +767,26 @@ void main(){
     left: 0;
     background:
       radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 60%),
-      rgba(240, 250, 255, 0.82);
+      rgba(243, 245, 243, 0.90);
     box-shadow:
       inset 0 1px 1px #FFFFFF,
-      inset 0 -2px 6px rgba(0, 162, 255, 0.25),
+      inset 0 -2px 5px rgba(78, 133, 107, 0.18),
       inset 0 0 0 1px rgba(255, 255, 255, 0.6),
-      0 4px 10px -3px rgba(0, 60, 130, 0.45);
+      0 4px 10px -3px rgba(20, 24, 22, 0.30);
   }
 
   .nimbus-toggle[data-tone='dark'] .nt-knob {
     background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%),
-      rgba(120, 180, 240, 0.5);
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%),
+      rgba(229, 235, 231, 0.64);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.7),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+      inset 0 0 0 1px rgba(134, 199, 170, 0.28),
       0 4px 10px -3px rgba(0, 0, 0, 0.6);
   }
 
   .nimbus-toggle[data-tone='dark'] .nt-fill {
-    background: linear-gradient(180deg, #2EB8FF, #0060CC);
+    background: linear-gradient(180deg, #5D9B7E, #34614B);
   }
 
   .nt-icon {

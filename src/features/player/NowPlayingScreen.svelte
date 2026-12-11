@@ -41,20 +41,10 @@
       ? `translate3d(0, ${Math.max(48, nav.npSwipeOffsetY + 64)}px, 0)`
       : (nav.npSwipeOffsetY > 0 ? `translate3d(0, ${nav.npSwipeOffsetY}px, 0)` : undefined)}
     style:opacity={nav.nowPlayingClosing ? 0 : undefined}
-    style:--cover-accent-1={player.coverAccentStops[0]}
-    style:--cover-accent-2={player.coverAccentStops[1]}
-    style:--cover-accent-3={player.coverAccentStops[2]}
-    style:--cover-progress-grad={`linear-gradient(90deg, ${player.coverAccentStops[0]} 0%, ${player.coverAccentStops[1]} 50%, ${player.coverAccentStops[2]} 100%)`}
     use:nav.nowPlayingDismissGesture
   >
     <div class="now-playing-backdrop" aria-hidden="true">
-      {#if player.playerBackdropArtwork}
-        {#key p.artworkKey}
-          <img class="now-playing-backdrop-img" src={player.playerBackdropArtwork} alt="" />
-        {/key}
-      {:else}
-        <div class="now-playing-backdrop-fallback"></div>
-      {/if}
+      <div class="now-playing-backdrop-fallback" class:paused={!p.playing || theme.motionReduced}></div>
       <div class="np-particles-layer" class:paused={!p.playing || theme.motionReduced}>
         {#each NP_PARTICLES as pt, i (i)}
           <span
@@ -63,7 +53,6 @@
             style:top={`${pt.y}%`}
             style:width={`${pt.size}px`}
             style:height={`${pt.size}px`}
-            style:--p-color={player.coverParticleColors[i % player.coverParticleColors.length]}
             style:--p-dx={`${pt.dx}px`}
             style:--p-dy={`${pt.dy}px`}
             style:animation-duration={`${pt.dur}s`}
@@ -84,7 +73,7 @@
         </button>
       </div>
       <h2 class="now-playing-topbar-title">
-        <DotMatrixText value={formatTime(p.positionMs)} height={18} color={theme.themeMode === 'light' ? '#0F141F' : '#FFFFFF'} />
+        <DotMatrixText value={formatTime(p.positionMs)} height={18} color={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} />
       </h2>
       <div class="now-playing-topbar-right">
         <button

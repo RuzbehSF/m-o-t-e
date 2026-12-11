@@ -37,7 +37,7 @@ class ThemeStore {
     }
     root.dataset.theme = mode;
     const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.content = mode === 'light' ? '#F2F4F8' : '#06070A';
+    if (metaTheme) metaTheme.content = mode === 'light' ? '#F3F5F3' : '#0B0D0C';
   };
 
   syncReducedMotionClass = () => {

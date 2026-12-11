@@ -14,14 +14,12 @@
 
 .setting-card {
   border-radius: var(--mote-radius-lg);
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.12), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.84) 0%, rgba(9, 15, 30, 0.90) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.22);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 2px rgba(0, 140, 255, 0.12),
-    0 12px 30px rgba(0, 12, 36, 0.36);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.20),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    var(--mote-glass-shadow);
   overflow: hidden;
 }
 
@@ -79,11 +77,11 @@
   min-width: 52px;
   height: 30px;
   border-radius: 999px;
-  background: rgba(10, 18, 40, 0.38);
-  border: 1px solid rgba(190, 228, 255, 0.24);
+  background: rgba(11, 13, 12, 0.45);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 2px 5px rgba(0, 0, 0, 0.45),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.24);
+    inset 0 -1px 1px rgba(255, 255, 255, 0.18);
   position: relative;
   flex: none;
   transition:
@@ -93,12 +91,12 @@
 }
 
 .switch.on {
-  background: linear-gradient(180deg, #2EB8FF 0%, #0060CC 100%);
-  border-color: rgba(165, 232, 255, 0.72);
+  background: linear-gradient(180deg, #5D9B7E 0%, #34614B 100%);
+  border-color: rgba(134, 199, 170, 0.62);
   box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.62),
-    inset 0 -1px 2px rgba(0, 40, 110, 0.38),
-    0 0 18px rgba(0, 162, 255, 0.32);
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 2px rgba(11, 13, 12, 0.32),
+    0 0 16px rgba(78, 133, 107, 0.28);
 }
 
 .switch-knob {
@@ -107,12 +105,12 @@
   border-radius: 999px;
   background:
     radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 60%),
-    rgba(165, 215, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+    rgba(229, 235, 231, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.68);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
-    inset 0 -2px 4px rgba(0, 140, 255, 0.28),
-    0 3px 10px rgba(0, 15, 45, 0.45);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.88),
+    inset 0 -2px 4px rgba(52, 97, 75, 0.24),
+    0 3px 10px rgba(0, 0, 0, 0.42);
   position: absolute;
   top: 2px;
   left: 2px;
@@ -312,11 +310,9 @@
 }
 
 .stat-card {
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.12), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.82) 0%, rgba(9, 15, 30, 0.88) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.22);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.20);
   border-radius: var(--mote-radius-sm);
   padding: 14px;
   display: flex;

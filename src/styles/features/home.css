@@ -42,13 +42,11 @@
   height: 32px;
   padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid rgba(185, 225, 255, 0.24);
-  background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%),
-    rgba(130, 190, 255, 0.10);
+  border: 1px solid var(--mote-glass-border);
+  background: var(--mote-glass-pill);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 3px rgba(0, 140, 255, 0.14);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.08);
   color: var(--mote-text-primary);
   font-size: 12px;
   letter-spacing: 0.05em;
@@ -69,20 +67,18 @@
   gap: 14px;
   margin-top: 12px;
   padding: 12px 14px 12px 12px;
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.13), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.86) 0%, rgba(9, 15, 30, 0.92) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.22);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 2px rgba(0, 140, 255, 0.12),
-    0 12px 28px rgba(0, 12, 36, 0.36);
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    var(--mote-glass-shadow);
   border-radius: var(--mote-radius-lg);
   transition: border-color 0.2s ease;
 }
 
 .continue-card.is-playing {
-  border-color: rgba(126, 232, 255, 0.45);
+  border-color: var(--mote-glass-rim);
 }
 
 .continue-orbital-watermark {
@@ -150,7 +146,7 @@
 }
 
 .continue-status-dot.active {
-  background: var(--cover-accent-1, var(--mote-accent));
+  background: var(--mote-accent);
 }
 
 .continue-status-text {
@@ -195,9 +191,9 @@
 .continue-progress-fill {
   display: block;
   height: 100%;
-  background: var(--cover-progress-grad, var(--mote-accent));
+  background: var(--mote-progress-grad);
   border-radius: 2px;
-  transition: width 0.25s linear, background 420ms ease;
+  transition: width 0.25s linear;
 }
 
 .continue-play-btn {
@@ -206,15 +202,15 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  border: 1px solid rgba(205, 238, 255, 0.56);
+  border: 1px solid rgba(134, 199, 170, 0.38);
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(180deg, rgba(165, 224, 255, 0.36) 0%, rgba(45, 155, 255, 0.26) 100%);
+    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
+    var(--mote-brand);
   box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.82),
-    inset 0 -2px 6px rgba(0, 162, 255, 0.30),
-    0 6px 16px -4px rgba(0, 120, 220, 0.36);
-  color: #F1F7FF;
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -2px 5px rgba(11, 13, 12, 0.22),
+    0 6px 16px -4px rgba(11, 13, 12, 0.40);
+  color: #F3F5F3;
   display: grid;
   place-items: center;
   flex: none;
@@ -253,11 +249,11 @@
   width: 118px;
   height: 118px;
   border-radius: var(--mote-radius);
-  border: 1px solid rgba(195, 230, 255, 0.24);
-  background: rgba(130, 190, 255, 0.08);
+  border: 1px solid var(--mote-glass-border);
+  background: rgba(229, 235, 231, 0.05);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.28),
-    0 8px 20px rgba(0, 12, 34, 0.28);
+    inset 0 1px 1px rgba(255, 255, 255, 0.20),
+    0 8px 20px rgba(0, 0, 0, 0.26);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -358,18 +354,18 @@
   margin-top: 12px;
   padding: 20px;
   border-radius: var(--mote-radius-xl);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(134, 199, 170, 0.24);
   background: radial-gradient(
     ellipse 85% 95% at 32% 45%,
-    #3563EB 0%,
-    #1C45B8 52%,
-    #0C1838 100%
+    #4E856B 0%,
+    #284738 52%,
+    #111A15 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 28px rgba(155, 195, 255, 0.12),
-    0 10px 26px rgba(0, 0, 0, 0.28);
-  color: #FFFFFF;
+    inset 0 1px 0 rgba(229, 235, 231, 0.22),
+    inset 0 0 28px rgba(134, 199, 170, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.32);
+  color: #E5EBE7;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -384,8 +380,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  background: rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.92);
+  background: rgba(229, 235, 231, 0.14);
+  color: #E5EBE7;
 }
 
 .cobalt-card-top {
@@ -394,7 +390,7 @@
   justify-content: space-between;
   font-size: 13px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(229, 235, 231, 0.90);
 }
 
 .cobalt-card-mid {
@@ -416,7 +412,7 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(229, 235, 231, 0.78);
 }
 
 .cobalt-card-foot span {
@@ -431,14 +427,12 @@
   margin-top: 10px;
   padding: 12px;
   border-radius: var(--mote-radius-xl);
-  background:
-    radial-gradient(120% 90% at 18% 0%, rgba(150, 215, 255, 0.13), rgba(150, 215, 255, 0) 58%),
-    linear-gradient(160deg, rgba(16, 26, 48, 0.84) 0%, rgba(9, 15, 30, 0.90) 100%);
-  border: 1px solid rgba(190, 228, 255, 0.22);
+  background: var(--mote-glass-bg);
+  border: 1px solid var(--mote-glass-border);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 2px rgba(0, 140, 255, 0.12),
-    0 12px 30px rgba(0, 12, 36, 0.38);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    var(--mote-glass-shadow);
 }
 
 .entry-points-head {
@@ -455,7 +449,7 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 500;
-  color: #FFFFFF;
+  color: var(--mote-text-primary);
 }
 
 .entry-points-head small {
@@ -481,7 +475,7 @@
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%);
   border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  color: #FFFFFF;
+  color: var(--mote-text-primary);
   text-align: left;
   cursor: pointer;
 }
@@ -493,13 +487,13 @@
   display: grid;
   place-items: center;
   flex: none;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(229, 235, 231, 0.11);
 }
 
 .entry-point-tile strong {
   font-size: 12px;
   font-weight: 500;
-  color: #FFFFFF;
+  color: var(--mote-text-primary);
 }
 
 .entry-point-tile small {

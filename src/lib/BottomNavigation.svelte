@@ -54,20 +54,20 @@ void main(){
  vec3 irid=.5+.5*cos(6.2831*(vec3(0.,.33,.67)+fres*.85+p.x*.0028+uTime*.035));
  float pm=smoothstep(1.,-1.,dp);float dm=smoothstep(1.,-1.,dd)*smoothstep(1.,-2.,dp);
  float sh=smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.11+.07*uDark);
- vec3 c=vec3(0.,.14,.36)*sh;float a=sh;
- float pa=clamp(pm*(fres*.5+spec*.9+spec2),0.,1.);
- c=mix(vec3(1.),irid,.5*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
+ vec3 c=vec3(.02,.04,.03)*sh;float a=sh;
+ float pa=clamp(pm*(fres*.45+spec*.85+spec2),0.,1.);
+ c=mix(vec3(1.),irid,.22*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
  float th=lens(dd,11.);
  float cs=(th*dm>.001)?caus((p+n.xy*th*18.)*.085,uTime*.9):0.;
- vec3 tint=mix(vec3(.80,.95,1.),vec3(.55,.82,1.),uDark);
+ vec3 tint=mix(vec3(.93,.95,.94),vec3(.84,.89,.86),uDark);
  float rim=dm*(1.-smoothstep(0.,8.,-dd));
  float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
  float body=.5+.5*clamp(-n.y*3.,-1.,1.);
- float da=dm*(.28+.16*body)*(1.-.22*uDark);vec3 dc=mix(tint,vec3(1.),body*.6);
- float la=rim*.22;vec3 lc=mix(vec3(0.,.42,.78),vec3(.1,.55,.95),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
- la=clamp(cres*.7+smoothstep(.6,1.,cs)*.28*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+ float da=dm*(.26+.14*body)*(1.-.20*uDark);vec3 dc=mix(tint,vec3(1.),body*.65);
+ float la=rim*.16;vec3 lc=mix(vec3(.306,.522,.420),vec3(.525,.780,.667),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
+ la=clamp(cres*.7+smoothstep(.6,1.,cs)*.24*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
  la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
- la=dm*smoothstep(-2.,0.,dd)*.4;dc=mix(vec3(1.),irid,.35)*la+dc*(1.-la);da=la+da*(1.-la);
+ la=dm*smoothstep(-2.,0.,dd)*.35;dc=mix(vec3(1.),lc,.28)*la+dc*(1.-la);da=la+da*(1.-la);
  c=dc+c*(1.-da);a=da+a*(1.-da);
  gl_FragColor=vec4(c,a);
 }`;
@@ -690,9 +690,9 @@ void main(){
 <style>
   .nimbus-nav {
     --n-tint: rgba(255, 255, 255, 0.14);
-    --n-fg: #0b132b;
-    --n-fg-soft: rgba(11, 19, 43, 0.62);
-    --n-rim: rgba(255, 255, 255, 0.7);
+    --n-fg: #141816;
+    --n-fg-soft: rgba(20, 24, 22, 0.62);
+    --n-rim: rgba(255, 255, 255, 0.72);
     position: relative;
     isolation: isolate;
     user-select: none;
@@ -700,10 +700,10 @@ void main(){
     -webkit-tap-highlight-color: transparent;
   }
   .nimbus-nav[data-tone='dark'] {
-    --n-tint: rgba(10, 18, 40, 0.26);
-    --n-fg: #f1f7ff;
-    --n-fg-soft: rgba(241, 247, 255, 0.66);
-    --n-rim: rgba(255, 255, 255, 0.34);
+    --n-tint: rgba(11, 13, 12, 0.28);
+    --n-fg: #E5EBE7;
+    --n-fg-soft: rgba(229, 235, 231, 0.64);
+    --n-rim: rgba(229, 235, 231, 0.24);
   }
 
   .nav-track {
@@ -747,23 +747,23 @@ void main(){
     pointer-events: none;
     will-change: transform, width;
     background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 55%),
-      rgba(255, 255, 255, 0.36);
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0) 55%),
+      rgba(255, 255, 255, 0.42);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.95),
-      inset 0 -2px 6px rgba(0, 162, 255, 0.22),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.55),
-      0 6px 16px -6px rgba(0, 70, 140, 0.45);
+      inset 0 -2px 5px rgba(78, 133, 107, 0.14),
+      inset 0 0 0 1px rgba(78, 133, 107, 0.22),
+      0 6px 16px -6px rgba(20, 24, 22, 0.24);
   }
   .nimbus-nav[data-tone='dark'] .nimbus-drop {
     background:
-      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 58%),
-      rgba(110, 185, 255, 0.24);
+      radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
+      rgba(229, 235, 231, 0.12);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.55),
-      inset 0 -2px 6px rgba(0, 162, 255, 0.3),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.32),
-      0 6px 16px -6px rgba(0, 15, 45, 0.55);
+      inset 0 1px 1px rgba(255, 255, 255, 0.36),
+      inset 0 -2px 5px rgba(134, 199, 170, 0.16),
+      inset 0 0 0 1px rgba(134, 199, 170, 0.24),
+      0 6px 16px -6px rgba(0, 0, 0, 0.48);
   }
   .nimbus-nav[data-gl='off'] .nimbus-drop {
     display: block;
@@ -810,14 +810,14 @@ void main(){
     color: var(--n-fg);
   }
   :global(:root[data-theme='light']) .nav-tab.active {
-    color: #0b132b;
+    color: #141816;
   }
   :global(:root[data-theme='light']) .nav-tab:not(.active) {
-    color: rgba(11, 19, 43, 0.62);
+    color: rgba(20, 24, 22, 0.62);
   }
 
   .nav-tab:focus-visible {
-    outline: 2px solid #00a2ff;
+    outline: 2px solid var(--mote-accent, #74B093);
     outline-offset: -3px;
   }
 

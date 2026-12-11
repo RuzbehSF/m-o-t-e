@@ -19,11 +19,6 @@ export interface NavSnapshot {
   selectedPlaylist: Playlist | null;
 }
 
-export type CoverlessPalette = {
-  stops: [string, string, string];
-  particles: string[];
-};
-
 export const PLAYLIST_PAGE_SIZE = 100;
 export const EQ_BAND_LABELS = ['60 hz', '250 hz', '1 khz', '4 khz', '12 khz'] as const;
 export const EQ_BAND_SHORT = ['60', '250', '1k', '4k', '12k'] as const;

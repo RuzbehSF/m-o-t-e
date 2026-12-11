@@ -598,7 +598,6 @@ class LibraryStore {
     try {
       await rebuildLibraryIndex();
       clearArtworkCache();
-      player.paletteCache.clear();
       this.songs = [];
       this.albums = [];
       this.artists = [];
