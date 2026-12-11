@@ -1,4 +1,11 @@
 @import './styles/fonts.css';
 @import './styles/tokens.css';
-@import './styles/base.css';
+@import './styles/shell.css';
+@import './styles/features/home.css';
+@import './styles/features/library.css';
+@import './styles/features/search.css';
+@import './styles/features/player.css';
+@import './styles/features/overlays.css';
+@import './styles/features/settings.css';
+@import './styles/theme-light.css';
 @import './styles/motion.css';

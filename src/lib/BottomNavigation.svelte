@@ -39,11 +39,13 @@ float waves(vec2 p){float w=0.;
  for(int i=0;i<6;i++){vec4 R=uRip[i];if(R.w>0.){float x=length(p-R.xy)-R.z*240.;w+=R.w*exp(-R.z*1.7)*sin(x*.3)*exp(-x*x/700.);}}
  vec2 m=p-uMouse.xy;w+=uMouse.z*3.6*exp(-dot(m,m)/1000.);
  w+=uAmb*(sin(p.x*.05+uTime*1.2)*.45+sin(p.x*.13-uTime*.85+p.y*.2)*.25);return w;}
-float H(vec2 p){float dp=pillD(p);return lens(dp,uPill.w*.36)*2.4+lens(dropD(p),11.)*7.5+waves(p)*smoothstep(0.,7.,-dp);}
+float H(vec2 p){float dp=pillD(p);float wm=smoothstep(0.,7.,-dp);float wv=wm>0.?waves(p)*wm:0.;return lens(dp,uPill.w*.36)*2.4+lens(dropD(p),11.)*7.5+wv;}
 float caus(vec2 p,float t){vec2 q=p;float c=0.;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.1+t),cos(q.x*1.3-t*.7))*.6;c+=1./(1.+16.*abs(sin(q.x)*sin(q.y)));}return c/3.;}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr;
- float dp=pillD(p);float dd=dropD(p);
+ float dp=pillD(p);
+ if(dp>1.5){gl_FragColor=vec4(0.);return;}
+ float dd=dropD(p);
  float h0=H(p);vec3 n=normalize(vec3(h0-H(p+vec2(1.,0.)),h0-H(p+vec2(0.,1.)),1.));
  vec3 V=vec3(0.,0.,1.);
  float spec=pow(max(dot(reflect(-normalize(vec3(-.45,-.8,.85)),n),V),0.),70.);
@@ -56,7 +58,7 @@ void main(){
  float pa=clamp(pm*(fres*.5+spec*.9+spec2),0.,1.);
  c=mix(vec3(1.),irid,.5*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
  float th=lens(dd,11.);
- float cs=caus((p+n.xy*th*18.)*.085,uTime*.9);
+ float cs=(th*dm>.001)?caus((p+n.xy*th*18.)*.085,uTime*.9):0.;
  vec3 tint=mix(vec3(.80,.95,1.),vec3(.55,.82,1.),uDark);
  float rim=dm*(1.-smoothstep(0.,8.,-dd));
  float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
@@ -73,7 +75,12 @@ void main(){
   type Body = { x: number; v: number };
   type Sat = { x: number; y: number; vx: number; vy: number; r: number; k: number };
   type Rip = { x: number; y: number; age: number; amp: number };
-  type GLC = { gl: WebGLRenderingContext; u: Record<string, WebGLUniformLocation | null> };
+  type GLC = {
+    gl: WebGLRenderingContext;
+    program: WebGLProgram;
+    buffer: WebGLBuffer | null;
+    u: Record<string, WebGLUniformLocation | null>;
+  };
 
   let trackEl = $state<HTMLDivElement>();
   let canvasEl = $state<HTMLCanvasElement>();
@@ -83,6 +90,15 @@ void main(){
   let glState = $state<'on' | 'off'>('on');
   let fxState = $state<{ index: number; seq: number }>({ index: -1, seq: 0 });
   let fxTimer: ReturnType<typeof setTimeout> | null = null;
+  let fxFrame = 0;
+  let dropRippleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Pre-allocated WebGL uniform buffers to eliminate per-frame GC allocations
+  const blobsBuf = new Float32Array(24);
+  const syBuf = new Float32Array(6);
+  const ripsBuf = new Float32Array(24);
+  let lastViewportW = -1;
+  let lastViewportH = -1;
 
   // Swipe-to-switch state
   let dragging = false;
@@ -134,18 +150,33 @@ void main(){
       if (!s) return null;
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        gl.deleteShader(s);
+        return null;
+      }
+      return s;
     };
     const vs = sh(gl.VERTEX_SHADER, VERT);
     const fs = sh(gl.FRAGMENT_SHADER, FRAG);
     const p = gl.createProgram();
-    if (!vs || !fs || !p) return null;
+    if (!vs || !fs || !p) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      if (p) gl.deleteProgram(p);
+      return null;
+    }
     gl.attachShader(p, vs);
     gl.attachShader(p, fs);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      gl.deleteProgram(p);
+      return null;
+    }
     gl.useProgram(p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(p, 'a');
     gl.enableVertexAttribArray(loc);
@@ -154,7 +185,23 @@ void main(){
     for (const n of ['uRes', 'uDpr', 'uTime', 'uPill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb']) {
       u[n] = gl.getUniformLocation(p, n);
     }
-    return { gl, u };
+    lastViewportW = -1;
+    lastViewportH = -1;
+    return { gl, program: p, buffer, u };
+  }
+
+  function releaseGL(loseCtx = false) {
+    const glc = st.glc;
+    st.glc = null;
+    if (!glc) return;
+    const { gl, program, buffer } = glc;
+    try {
+      if (!gl.isContextLost()) {
+        if (buffer) gl.deleteBuffer(buffer);
+        gl.deleteProgram(program);
+        if (loseCtx) gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch {}
   }
 
   function draw() {
@@ -166,35 +213,53 @@ void main(){
     if (st.glc && st.w > 0 && st.h > 0) {
       const { gl: g, u } = st.glc;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      g.viewport(0, 0, g.drawingBufferWidth, g.drawingBufferHeight);
+      if (lastViewportW !== g.drawingBufferWidth || lastViewportH !== g.drawingBufferHeight) {
+        lastViewportW = g.drawingBufferWidth;
+        lastViewportH = g.drawingBufferHeight;
+        g.viewport(0, 0, lastViewportW, lastViewportH);
+      }
       g.uniform2f(u.uRes, st.w + PAD * 2, st.h + PAD * 2);
       g.uniform1f(u.uDpr, dpr);
       g.uniform1f(u.uTime, st.time);
       g.uniform4f(u.uPill, PAD, PAD, st.w, st.h);
-      const blobs = new Float32Array(24);
-      const sy = new Float32Array(6).fill(1);
+
+      blobsBuf.fill(0);
+      syBuf.fill(1);
       const head = st.lead === 0 ? st.a : st.b;
       const tail = st.lead === 0 ? st.b : st.a;
-      blobs.set(
-        [
-          head.x,
-          T.cy,
-          st.q * (1 - 0.25 * thin),
-          T.r * (1 - 0.12 * thin),
-          tail.x,
-          T.cy,
-          st.q * (1 - 0.8 * thin),
-          T.r * (1 - 0.5 * thin),
-        ],
-        0,
-      );
-      sy[0] = sy[1] = st.sy.s;
-      st.sats.slice(0, 4).forEach((d, i) => blobs.set([d.x, d.y, 0, d.r], 8 + i * 4));
-      g.uniform4fv(u.uBlob, blobs);
-      g.uniform1fv(u.uSy, sy);
-      const rips = new Float32Array(24);
-      st.rips.slice(-6).forEach((p, i) => rips.set([p.x, p.y, p.age, p.amp], i * 4));
-      g.uniform4fv(u.uRip, rips);
+      blobsBuf[0] = head.x;
+      blobsBuf[1] = T.cy;
+      blobsBuf[2] = st.q * (1 - 0.25 * thin);
+      blobsBuf[3] = T.r * (1 - 0.12 * thin);
+      blobsBuf[4] = tail.x;
+      blobsBuf[5] = T.cy;
+      blobsBuf[6] = st.q * (1 - 0.8 * thin);
+      blobsBuf[7] = T.r * (1 - 0.5 * thin);
+      syBuf[0] = syBuf[1] = st.sy.s;
+
+      const satCount = Math.min(st.sats.length, 4);
+      for (let i = 0; i < satCount; i++) {
+        const d = st.sats[i];
+        const base = 8 + i * 4;
+        blobsBuf[base] = d.x;
+        blobsBuf[base + 1] = d.y;
+        blobsBuf[base + 2] = 0;
+        blobsBuf[base + 3] = d.r;
+      }
+      g.uniform4fv(u.uBlob, blobsBuf);
+      g.uniform1fv(u.uSy, syBuf);
+
+      ripsBuf.fill(0);
+      const ripStart = Math.max(0, st.rips.length - 6);
+      for (let i = ripStart; i < st.rips.length; i++) {
+        const p = st.rips[i];
+        const base = (i - ripStart) * 4;
+        ripsBuf[base] = p.x;
+        ripsBuf[base + 1] = p.y;
+        ripsBuf[base + 2] = p.age;
+        ripsBuf[base + 3] = p.amp;
+      }
+      g.uniform4fv(u.uRip, ripsBuf);
       g.uniform3f(u.uMouse, st.mouse.x, st.mouse.y, st.mouse.s);
       g.uniform1f(u.uDark, darkFactor);
       g.uniform1f(u.uAmb, st.reduce ? 0 : 1);
@@ -248,7 +313,7 @@ void main(){
 
       const sep = Math.abs(st.a.x - st.b.x);
       const r = T.r * (1 - 0.3 * Math.min(sep / (2 * (T.q + T.r) || 1), 1));
-      if (!st.split && st.moving && sep - 2 * T.q - 2 * r > -6) {
+      if (!st.split && st.moving && sep - 2 * T.q - 2 * r > -6 && st.sats.length < 6) {
         st.split = true;
         const lo = bodies[1 - st.lead];
         const hi = bodies[st.lead];
@@ -280,12 +345,13 @@ void main(){
     if (st.moving && still) {
       st.moving = false;
       if (st.split || !st.reduce) {
+        if (st.rips.length >= 6) st.rips.shift();
         st.rips.push({ x: T.x, y: T.cy, age: 0, amp: st.split ? 1.2 : 0.7 });
       }
     }
 
     st.rips.forEach((p) => (p.age += dt));
-    st.rips = st.rips.filter((p) => p.age < 2.4);
+    st.rips = st.rips.filter((p) => p.age < 1.5);
     const target = st.mouse.on ? 1 : 0;
     st.mouse.s += (target - st.mouse.s) * Math.min(1, dt * 7);
   }
@@ -337,7 +403,7 @@ void main(){
       st.q = T.q;
       st.ready = true;
     } else if (Math.abs(nx - T.x) > 0.5) {
-      st.lead = Math.abs(nx - st.a.x) <= Math.abs(nx - st.b.x) ? 0 : 1;
+      st.lead = Math.abs(nx - st.a.x) >= Math.abs(nx - st.b.x) ? 0 : 1;
       st.lagFrom = performance.now() + 70;
       st.moving = true;
       st.split = false;
@@ -368,15 +434,23 @@ void main(){
 
   function addRipple(x: number, y: number, amp: number) {
     if (st.reduce) return;
+    if (st.rips.length >= 6) st.rips.shift();
     st.rips.push({ x, y, age: 0, amp });
     loop();
   }
 
   function triggerFx(index: number) {
-    fxState = { index, seq: fxState.seq + 1 };
+    if (fxFrame) cancelAnimationFrame(fxFrame);
     if (fxTimer) clearTimeout(fxTimer);
+    const nextSeq = fxState.seq + 1;
+    // Briefly clear data-fx for 1 animation frame so CSS @keyframes restart reliably on repeated/rapid taps
+    fxState = { index: -1, seq: nextSeq };
+    fxFrame = requestAnimationFrame(() => {
+      fxFrame = 0;
+      fxState = { index, seq: nextSeq };
+    });
     fxTimer = setTimeout(() => {
-      fxState = { index: -1, seq: fxState.seq };
+      fxState = { index: -1, seq: nextSeq };
     }, 950);
   }
 
@@ -451,7 +525,7 @@ void main(){
     pointerId = -1;
 
     if (!wasDragging) return;
-    suppressClickUntil = performance.now() + 180;
+    suppressClickUntil = performance.now() + 260;
 
     if (commit) {
       let targetIndex = Math.round(dragIndex);
@@ -467,13 +541,22 @@ void main(){
 
   function handleTabClick(name: Tab, index: number) {
     if (performance.now() < suppressClickUntil) return;
+    if (dropRippleTimer) {
+      clearTimeout(dropRippleTimer);
+      dropRippleTimer = null;
+    }
     triggerFx(index);
     if (name === 'Library') {
       const el = itemEls[index];
       if (el && trackEl) {
         const nr = trackEl.getBoundingClientRect();
         const er = el.getBoundingClientRect();
-        setTimeout(() => addRipple(PAD + er.left - nr.left + er.width / 2, st.t.cy, 1.3), 260);
+        const rx = PAD + er.left - nr.left + er.width / 2;
+        const ry = st.t.cy;
+        dropRippleTimer = setTimeout(() => {
+          dropRippleTimer = null;
+          if (activeTab === 'Library') addRipple(rx, ry, 1.3);
+        }, 260);
       }
     }
     onSelect(name);
@@ -489,7 +572,14 @@ void main(){
       st.glc = null;
       glState = 'off';
     };
+    const onRestored = () => {
+      if (!canvasEl) return;
+      st.glc = initGL(canvasEl);
+      glState = st.glc ? 'on' : 'off';
+      measure(true);
+    };
     canvasEl?.addEventListener('webglcontextlost', onLost);
+    canvasEl?.addEventListener('webglcontextrestored', onRestored);
 
     const io = new IntersectionObserver(([e]) => {
       st.visible = e.isIntersecting;
@@ -517,12 +607,16 @@ void main(){
 
     return () => {
       canvasEl?.removeEventListener('webglcontextlost', onLost);
+      canvasEl?.removeEventListener('webglcontextrestored', onRestored);
       io.disconnect();
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVis);
       cancelAnimationFrame(st.raf);
       st.raf = 0;
+      if (fxFrame) cancelAnimationFrame(fxFrame);
       if (fxTimer) clearTimeout(fxTimer);
+      if (dropRippleTimer) clearTimeout(dropRippleTimer);
+      releaseGL(true);
     };
   });
 
@@ -555,8 +649,10 @@ void main(){
     onpointerup={(e) => finishSwipe(e, true)}
     onpointercancel={(e) => finishSwipe(e, false)}
     onpointerleave={() => {
-      st.mouse.on = false;
-      loop();
+      if (st.mouse.on || st.mouse.s > 0.01) {
+        st.mouse.on = false;
+        loop();
+      }
     }}
   >
     <span class="nimbus-glass" aria-hidden="true"></span>
@@ -579,12 +675,10 @@ void main(){
           tabindex={isActive ? 0 : -1}
           onclick={() => handleTabClick(item.name, i)}
         >
-          <span
-            class="tab-icon-wrap nv-ico"
-            data-fx={playingFx ? item.fx : undefined}
-            aria-hidden="true"
-          >
-            <item.icon size={19} weight={isActive ? 'bold' : 'regular'} />
+          <span class="tab-icon-wrap" aria-hidden="true">
+            <span class="nv-ico" data-fx={playingFx ? item.fx : undefined}>
+              <item.icon size={19} weight={isActive ? 'bold' : 'regular'} />
+            </span>
           </span>
           <span class="tab-label" aria-hidden="true">{item.name.toLowerCase()}</span>
         </button>
@@ -735,6 +829,13 @@ void main(){
     height: 20px;
     flex: none;
     transition: transform 0.42s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .nv-ico {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
   }
   .nav-tab.active .tab-icon-wrap {
     transform: translateY(-1px) scale(1.06);

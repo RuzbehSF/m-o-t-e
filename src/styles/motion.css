@@ -180,6 +180,13 @@ button:active:not(:disabled),
   to { opacity: 0.92; }
 }
 
+:root[data-theme-switching],
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
 /* Pause background animations when user enables reduced motion or system prefers-reduced-motion */
 .reduce-motion,
 .reduce-motion *,
