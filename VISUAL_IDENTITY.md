@@ -16,12 +16,12 @@ MOTE is named for a quiet particle of light or dust — minimal, focused, and un
 ## 2. The Logo Mark
 
 ### Concept & Assets
-The MOTE mark is a sculptural translucent emerald-sage **`m`** paired with a floating glossy droplet above its right shoulder (`public/mote logo.png` master, normalized to `public/mote-logo.png`).
+The MOTE mark is a **4-strand acoustic sine wave** whose twin peaks frame a subtle lowercase `m` silhouette, accompanied by a **Quiet Sage dot (`#4E856B`)** resting in the center valley (`public/mote Logo.png` master).
 
 ### Variants & Usage
-- **UI & Wordmark Lockup**: Rendered via [src/lib/MoteLogo.svelte](src/lib/MoteLogo.svelte) (`/mote-logo.png`) across `HomeScreen`, `SearchScreen`, `SettingsScreen`, `PlaylistCover`, and `WelcomeDialog`, paired with the lowercase `mote` wordmark (`Jost Light 300`, `letter-spacing: 0.28em`).
-- **Cold-Launch Splash**: Rendered in `#font-boot` inside [index.html](index.html) using preloaded `/mote-logo.png`.
-- **App & Launcher Icons**: Quiet Sage dark canvas (`#0B0D0C` with soft sage glow) framing the mark in [public/app-icon.png](public/app-icon.png), [src-tauri/icon.png](src-tauri/icon.png), [Assets/Brand/App Icon.png](Assets/Brand/App%20Icon.png), `src-tauri/icons/`, and Android adaptive `mipmap-*` resources (transparent safe-zone foreground over `#0B0D0C`).
+- **UI & Wordmark Lockup**: Rendered as a scalable inline SVG inside [src/lib/MoteLogo.svelte](src/lib/MoteLogo.svelte) across `HomeScreen`, `SearchScreen`, `SettingsScreen`, `PlaylistCover`, and `WelcomeDialog`, paired with the lowercase `mote` wordmark (`Jost Light 300`, `letter-spacing: 0.28em`). Stroke gradients adapt seamlessly to Light and Dark modes.
+- **Initial Logo Motion (`900ms`)**: On cold launch (`#font-boot` in [index.html](index.html)) and welcome reveal (`<MoteLogo reveal />`), the 4 harmonic wave strands draw sequentially (`0ms`, `65ms`, `130ms`, `195ms`), the central Quiet Sage dot settles into the valley (`280ms`), and the `mote` wordmark fades in (`460ms`). All animations respect `prefers-reduced-motion: reduce`.
+- **App & Launcher Icons**: Quiet Sage dark canvas (`#0B0D0C` with soft sage glow) framing the mark in [public/app-icon.png](public/app-icon.png), [src-tauri/icon.png](src-tauri/icon.png), [Assets/Brand/App Icon.png](Assets/Brand/App%20Icon.png), [Assets/Brand/Logo Dark Mode.png](Assets/Brand/Logo%20Dark%20Mode.png), [Assets/Brand/Logo Light Mode.png](Assets/Brand/Logo%20Light%20Mode.png), `src-tauri/icons/`, and Android adaptive `mipmap-*` resources (transparent safe-zone foreground over `#0B0D0C`).
 - **Android Home Screen Widgets**: Rendered via `drawable-nodpi/ic_widget_mote_mark.png`.
 
 ---

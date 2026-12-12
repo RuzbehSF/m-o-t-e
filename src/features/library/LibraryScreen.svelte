@@ -12,6 +12,7 @@
   import { longPress } from '../../lib/ui-actions';
   import ArtistDirectory from '../../lib/ArtistDirectory.svelte';
   import Artwork from '../../lib/Artwork.svelte';
+  import LiquidSubtabs from '../../lib/LiquidSubtabs.svelte';
   import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
   import PlaylistCover from '../../lib/PlaylistCover.svelte';
   import VirtualSongList from '../../lib/VirtualSongList.svelte';
@@ -68,26 +69,14 @@
     </header>
 
     {#if !inDetail}
-      <div class="library-subtabs" role="tablist" aria-label="Library categories">
-        <span
-          class="library-subtabs-indicator"
-          style:transform={`translateX(${nav.activeSubCategoryIndex * 100}%)`}
-          aria-hidden="true"
-        ></span>
-        {#each subCategories as sub (sub.id)}
-          {@const isSubActive = nav.libraryCategory === sub.id}
-          <button
-            type="button"
-            role="tab"
-            class="library-subtab"
-            class:active={isSubActive}
-            aria-selected={isSubActive}
-            onclick={() => nav.openLibraryCategory(sub.id)}
-          >
-            <span>{sub.label}</span>
-          </button>
-        {/each}
-      </div>
+      <LiquidSubtabs
+        items={subCategories}
+        activeId={nav.libraryCategory}
+        tone={theme.themeMode}
+        motionReduced={theme.motionReduced}
+        ariaLabel="Library categories"
+        onSelect={nav.openLibraryCategory}
+      />
     {/if}
 
     {#key nav.libraryCategory}
