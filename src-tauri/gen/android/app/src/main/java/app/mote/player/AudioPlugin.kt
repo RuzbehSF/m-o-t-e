@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.LinkedHashMap
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
 import android.media.MediaMetadataRetriever
@@ -137,6 +138,9 @@ class RescanFolderUrisArgs { var uris: Array<String> = emptyArray() }
 
 @InvokeArg
 class DeleteTrackArgs { lateinit var uri: String }
+
+@InvokeArg
+class ShareTracksArgs { var uris: Array<String> = emptyArray(); var title: String? = null }
 
 private const val MAX_FOLDER_DOCUMENTS = 50000
 private const val MAX_FOLDER_TRACKS = 10000
@@ -1684,6 +1688,63 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                         invoke.resolve(JSObject().apply { put("data", null) })
                     }
                 }
+            }
+        }
+    }
+
+    @Command
+    fun shareTracks(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareTracksArgs::class.java)
+        val uriList = ArrayList<Uri>(args.uris.size)
+        for (raw in args.uris) {
+            if (raw.length > MAX_URI_LENGTH) continue
+            val parsed = Uri.parse(raw)
+            if (parsed.scheme == "content") uriList.add(parsed)
+        }
+        if (uriList.isEmpty()) {
+            invoke.reject("No shareable device audio files found.")
+            return
+        }
+
+        val mimeTypes = uriList.mapNotNull { activity.contentResolver.getType(it)?.lowercase(Locale.ROOT) }
+        val commonMime = when {
+            mimeTypes.isEmpty() -> "audio/*"
+            mimeTypes.distinct().size == 1 -> mimeTypes.first()
+            mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
+            else -> "*/*"
+        }
+
+        val shareTitle = args.title?.takeIf { it.isNotBlank() }
+        val clip = ClipData.newUri(activity.contentResolver, shareTitle ?: "Audio", uriList[0])
+        for (idx in 1 until uriList.size) {
+            clip.addItem(ClipData.Item(uriList[idx]))
+        }
+
+        val sendIntent = if (uriList.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = commonMime
+                putExtra(Intent.EXTRA_STREAM, uriList[0])
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = commonMime
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+
+        val chooser = Intent.createChooser(sendIntent, shareTitle).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(chooser)
+                invoke.resolve()
+            } catch (error: Exception) {
+                invoke.reject("Could not open share sheet: ${error.message ?: "no compatible app"}")
             }
         }
     }

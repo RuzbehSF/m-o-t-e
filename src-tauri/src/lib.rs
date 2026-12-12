@@ -31,6 +31,7 @@ pub fn run() {
             audio::track_artwork,
             audio::track_details,
             audio::update_track_metadata,
+            audio::share_tracks,
             audio::delete_track_from_device,
             audio::track_details_by_uri,
             audio::export_user_data,

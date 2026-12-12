@@ -160,6 +160,7 @@ export const getTrackDetailsByUri = (uri: string) => invoke<TrackDetails | null>
 export type TrackMetadataUpdate = Pick<TrackDetails, 'title' | 'artist' | 'album' | 'genre' | 'trackNumber' | 'discNumber' | 'year'>;
 export const updateTrackMetadata = (id: number, metadata: TrackMetadataUpdate) =>
   invoke<TrackDetails>('update_track_metadata', { id, metadata });
+export const shareTracks = (trackIds: number[]) => invoke<void>('share_tracks', { trackIds });
 export const deleteTrackFromDevice = (id: number) => invoke<void>('delete_track_from_device', { id });
 
 export interface BackupTrackRef {

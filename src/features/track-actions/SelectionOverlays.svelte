@@ -6,6 +6,7 @@
     Play,
     Playlist as PlaylistIcon,
     Plus,
+    ShareNetwork,
     Shuffle,
     Trash,
     X,
@@ -44,6 +45,10 @@
         <PlaylistIcon size={20} weight="regular" />
         <span>playlist</span>
       </button>
+      <button type="button" class="selection-action-btn" disabled={selection.selectionBusy || !nativeAudioAvailable} onclick={() => void selection.handleSelectionShare()}>
+        <ShareNetwork size={20} weight="regular" />
+        <span>share</span>
+      </button>
       <button type="button" class="selection-action-btn" disabled={selection.selectionBusy} aria-label="More selection actions" onclick={() => selection.selectionMenuOpen = true}>
         <DotsThreeVertical size={20} weight="bold" />
         <span>more</span>
@@ -65,6 +70,10 @@
         <PlaylistIcon size={20} weight="regular" />
         <span>playlist</span>
       </button>
+      <button type="button" class="selection-action-btn" disabled={selection.selectionBusy || !nativeAudioAvailable} onclick={() => void selection.handleSelectionShare()}>
+        <ShareNetwork size={20} weight="regular" />
+        <span>share</span>
+      </button>
     {:else if selection.selectionKind === 'playlists'}
       <button type="button" class="selection-action-btn" disabled={selection.selectionBusy} onclick={() => void selection.handleSelectionPlay(false)}>
         <Play size={20} weight="fill" />
@@ -73,6 +82,10 @@
       <button type="button" class="selection-action-btn" disabled={selection.selectionBusy || !nativeAudioAvailable} onclick={() => void selection.handleSelectionQueue(false)}>
         <Plus size={20} weight="regular" />
         <span>queue</span>
+      </button>
+      <button type="button" class="selection-action-btn" disabled={selection.selectionBusy || !nativeAudioAvailable} onclick={() => void selection.handleSelectionShare()}>
+        <ShareNetwork size={20} weight="regular" />
+        <span>share</span>
       </button>
       <button type="button" class="selection-action-btn danger" disabled={selection.selectionBusy || !nativeAudioAvailable} onclick={() => selection.batchDeleteConfirmOpen = true}>
         <Trash size={20} weight="regular" />

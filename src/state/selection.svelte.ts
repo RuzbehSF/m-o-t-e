@@ -10,6 +10,7 @@ import {
   listPlaylistItems,
   playLibraryQueue,
   setFavorite,
+  shareTracks,
   type LibraryAlbum,
   type LibraryTrack,
 } from '../lib/library';
@@ -204,6 +205,28 @@ class SelectionStore {
       dialogs.playlistPickerTrack = null;
       dialogs.playlistPickerTrackIds = trackIds;
       dialogs.newPlaylistNameInPicker = '';
+      this.clearSelection();
+    } catch (error) {
+      player.showQueueNotice(String(error));
+    } finally {
+      this.selectionBusy = false;
+    }
+  };
+
+  handleSelectionShare = async () => {
+    if (this.selectionBusy || !this.selectedIds.size || !nativeAudioAvailable) return;
+    this.selectionBusy = true;
+    this.selectionMenuOpen = false;
+    try {
+      const trackIds = await this.resolveSelectedTrackIds();
+      if (!trackIds.length) {
+        player.showQueueNotice('No shareable songs selected.');
+        return;
+      }
+      if (trackIds.length > 100) {
+        player.showQueueNotice('Sharing the first 100 selected songs.');
+      }
+      await shareTracks(trackIds.slice(0, 100));
       this.clearSelection();
     } catch (error) {
       player.showQueueNotice(String(error));

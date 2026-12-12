@@ -604,6 +604,57 @@ use super::{ArtworkLocationCacheState, Audio, PlaybackHistorySyncLock};
         Ok(details)
     }
     #[derive(Serialize)]
+    struct ShareTracksRequest {
+        uris: Vec<String>,
+        title: Option<String>,
+    }
+    #[tauri::command]
+    pub async fn share_tracks(
+        app: AppHandle,
+        audio: State<'_, Audio>,
+        track_ids: Vec<i64>,
+    ) -> Result<(), String> {
+        if track_ids.is_empty() {
+            return Err("No tracks selected to share.".into());
+        }
+        let requested: Vec<i64> = track_ids.into_iter().take(100).collect();
+        let (uris, first_title) = with_read_db(&app, move |db| {
+            let mut uris = Vec::with_capacity(requested.len());
+            let mut title = None;
+            for id in requested {
+                if let Some(details) = db.track_details(id).map_err(|e| e.to_string())? {
+                    if details.uri.starts_with("content://") {
+                        if title.is_none() {
+                            title = Some(details.title);
+                        }
+                        uris.push(details.uri);
+                    }
+                }
+            }
+            Ok::<_, String>((uris, title))
+        })
+        .await?;
+        if uris.is_empty() {
+            return Err("Only device audio files can be shared.".into());
+        }
+        let share_title = if uris.len() == 1 {
+            first_title
+        } else {
+            Some(format!("Share {} songs", uris.len()))
+        };
+        audio
+            .0
+            .run_mobile_plugin_async::<()>(
+                "shareTracks",
+                ShareTracksRequest {
+                    uris,
+                    title: share_title,
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[derive(Serialize)]
     struct DeleteTrackRequest {
         uri: String,
     }
