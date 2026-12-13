@@ -3,12 +3,12 @@
     CaretDown,
     DotsThreeVertical,
     Heart,
-    Queue,
     Repeat,
     RepeatOnce,
     Shuffle,
     SkipBack,
     SkipForward,
+    SlidersHorizontal,
   } from 'phosphor-svelte';
   import { formatTime } from '../../lib/audio';
   import BrandArtworkFallback from '../../lib/BrandArtworkFallback.svelte';
@@ -79,11 +79,11 @@
         <button
           type="button"
           class="icon-button-ghost"
-          class:active-icon={p.sleepTimerActive}
-          aria-label="Playback queue"
-          onclick={player.openQueue}
+          class:active-icon={player.audioLabEnabled}
+          aria-label="Equalizer"
+          onclick={() => nav.openSettings('playback')}
         >
-          <Queue size={22} weight="regular" />
+          <SlidersHorizontal size={21} weight={player.audioLabEnabled ? 'bold' : 'regular'} />
         </button>
         <button
           type="button"

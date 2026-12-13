@@ -29,6 +29,7 @@
       size={30}
       checked={theme.themeMode === 'dark'}
       tone={theme.themeMode}
+      accent={theme.accentConfig}
       motionReduced={theme.motionReduced}
       label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
       onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
@@ -124,6 +125,7 @@
           onQueue={(s) => library.addSongToQueue(s, false)}
           onQueueNext={(s) => library.addSongToQueue(s, true)}
           onDetails={dialogs.openTrackDetails}
+          onShare={library.shareSong}
           onDelete={(s) => dialogs.deleteTargetTrack = s}
         />
       {/each}
@@ -143,6 +145,7 @@
           onQueue={(s) => library.addSongToQueue(s, false)}
           onQueueNext={(s) => library.addSongToQueue(s, true)}
           onDetails={dialogs.openTrackDetails}
+          onShare={library.shareSong}
           onDelete={(s) => dialogs.deleteTargetTrack = s}
         />
       {/each}

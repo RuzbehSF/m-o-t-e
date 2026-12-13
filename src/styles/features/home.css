@@ -46,7 +46,7 @@
   background: var(--mote-glass-pill);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.22),
-    inset 0 -1px 2px rgba(134, 199, 170, 0.08);
+    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08);
   color: var(--mote-text-primary);
   font-size: 12px;
   letter-spacing: 0.05em;
@@ -71,7 +71,7 @@
   border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.22),
-    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
     var(--mote-glass-shadow);
   border-radius: var(--mote-radius-lg);
   transition: border-color 0.2s ease;
@@ -112,8 +112,8 @@
   width: 72px;
   height: 72px;
   border-radius: var(--mote-radius-sm);
-  border: 1px solid rgba(195, 230, 255, 0.24);
-  background: rgba(130, 190, 255, 0.08);
+  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.24);
+  background: rgba(var(--mote-brand-rgb), 0.10);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.26);
   overflow: hidden;
   flex: none;
@@ -202,7 +202,7 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  border: 1px solid rgba(134, 199, 170, 0.38);
+  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.38);
   background:
     radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
     var(--mote-brand);
@@ -350,20 +350,22 @@
 }
 
 .cobalt-feature-card {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   margin-top: 12px;
   padding: 20px;
   border-radius: var(--mote-radius-xl);
-  border: 1px solid rgba(134, 199, 170, 0.24);
+  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.24);
   background: radial-gradient(
     ellipse 85% 95% at 32% 45%,
-    #4E856B 0%,
-    #284738 52%,
-    #111A15 100%
+    var(--mote-hero-dark-1) 0%,
+    var(--mote-hero-dark-2) 52%,
+    var(--mote-hero-dark-3) 100%
   );
   box-shadow:
     inset 0 1px 0 rgba(229, 235, 231, 0.22),
-    inset 0 0 28px rgba(134, 199, 170, 0.08),
+    inset 0 0 28px rgba(var(--mote-accent-bright-rgb), 0.08),
     0 10px 26px rgba(0, 0, 0, 0.32);
   color: #E5EBE7;
   display: flex;
@@ -371,6 +373,11 @@
   gap: 14px;
   text-align: left;
   cursor: pointer;
+}
+
+.cobalt-feature-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .bento-circle-badge {
@@ -431,7 +438,7 @@
   border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
-    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
     var(--mote-glass-shadow);
 }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, CaretRight, DownloadSimple, UploadSimple } from 'phosphor-svelte';
+  import { ArrowLeft, CaretRight, Check, DownloadSimple, UploadSimple } from 'phosphor-svelte';
   import { nativeAudioAvailable } from '../../lib/audio';
   import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
   import MoteLogo from '../../lib/MoteLogo.svelte';
@@ -7,7 +7,7 @@
   import { library } from '../../state/library.svelte';
   import { nav } from '../../state/navigation.svelte';
   import { player } from '../../state/playback.svelte';
-  import { theme } from '../../state/theme.svelte';
+  import { ACCENT_THEMES, theme } from '../../state/theme.svelte';
   import { nativeOnlyNotice } from '../../state/types';
   import EqualizerPanel from './EqualizerPanel.svelte';
   import LibraryDataSettings from './LibraryDataSettings.svelte';
@@ -30,6 +30,8 @@
   </div>
 </header>
 
+{#key nav.settingsPage ?? 'root'}
+<div class="settings-view-stage" class:animated={!theme.motionReduced}>
 {#if nav.settingsPage === null}
   <section class="settings-section">
     <h2>player</h2>
@@ -57,10 +59,38 @@
           size={34}
           checked={theme.themeMode === 'dark'}
           tone={theme.themeMode}
+          accent={theme.accentConfig}
           motionReduced={theme.motionReduced}
           label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
         />
+      </div>
+      <div class="accent-picker-row">
+        <div class="accent-picker-head">
+          <strong>accent color</strong>
+          <small>{theme.accentConfig.label}</small>
+        </div>
+        <div class="accent-swatch-grid" role="group" aria-label="Accent color">
+          {#each ACCENT_THEMES as item (item.id)}
+            {@const selected = theme.accent === item.id}
+            <button
+              type="button"
+              class="accent-swatch"
+              class:selected
+              aria-label={item.label}
+              aria-pressed={selected}
+              title={item.label}
+              style:--swatch-color={item.swatch}
+              style:--swatch-hi={item.accentDark}
+              style:--swatch-deep={item.accentLight}
+              onclick={() => theme.setAccent(item.id)}
+            >
+              {#if selected}
+                <Check size={14} weight="bold" />
+              {/if}
+            </button>
+          {/each}
+        </div>
       </div>
       <button type="button" class="toggle-row" onclick={theme.toggleReducedMotion}>
         <div>
@@ -121,3 +151,5 @@
     {#if !nativeAudioAvailable}<p class="inline-message">{nativeOnlyNotice}</p>{/if}
   </section>
 {/if}
+</div>
+{/key}

@@ -304,7 +304,7 @@
     border: 1px solid var(--mote-glass-border);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.22),
-      inset 0 -1px 2px rgba(134, 199, 170, 0.08);
+      inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08);
     border-radius: 999px;
     color: var(--mote-text-primary);
     font-size: 13px;
@@ -377,7 +377,7 @@
     border: 1px solid var(--mote-glass-border);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.24),
-      inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+      inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
       0 20px 44px rgba(0, 0, 0, 0.62);
     border-radius: 20px;
     animation: selectMenuEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
@@ -483,6 +483,6 @@
   :global(:root[data-theme='light']) .custom-select-item:hover,
   :global(:root[data-theme='light']) .custom-select-item:focus-visible,
   :global(:root[data-theme='light']) .custom-select-item.selected {
-    background: rgba(78, 133, 107, 0.12);
+    background: rgba(var(--mote-brand-rgb), 0.12);
   }
 </style>

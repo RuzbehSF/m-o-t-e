@@ -31,6 +31,7 @@ import {
   scanLibrary,
   setFavorite,
   setUserPreference,
+  shareTracks,
   type FolderSource,
   type LibraryAlbum,
   type LibraryArtist,
@@ -646,6 +647,23 @@ class LibraryStore {
     } finally {
       this.queueAdding = false;
     }
+  };
+
+  shareTrackId = async (trackId: number | null | undefined) => {
+    if (!trackId) return;
+    if (!nativeAudioAvailable) {
+      player.showQueueNotice('Sharing tracks is available in the installed MOTE Android app.');
+      return;
+    }
+    try {
+      await shareTracks([trackId]);
+    } catch (error) {
+      player.playerError = String(error);
+    }
+  };
+
+  shareSong = async (song: LibraryTrack) => {
+    await this.shareTrackId(song.id);
   };
 
   loadMoreAlbums = async () => {

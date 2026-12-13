@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
     CaretRight,
+    Clock,
     DotsThreeVertical,
     FolderOpen,
     Heart,
     MusicNote,
-    Queue,
     Scan,
     Shuffle,
     Timer,
@@ -38,12 +38,24 @@
   );
 
   const arcStartX = 24;
+  const arcCtrlX = 140;
+  const arcCtrlY = -26;
   const arcEndX = 256;
   const arcBaseY = 64;
-  const arcPeakLift = 52;
 
-  const dotX = $derived((arcStartX + heroProgress * (arcEndX - arcStartX)).toFixed(1));
-  const dotY = $derived((arcBaseY - Math.sin(heroProgress * Math.PI) * arcPeakLift).toFixed(1));
+  // Exact de Casteljau subdivision of M 24 64 Q 140 -26 256 64 at t = heroProgress
+  const subCtrlX = $derived((arcStartX + heroProgress * (arcCtrlX - arcStartX)).toFixed(1));
+  const subCtrlY = $derived((arcBaseY + heroProgress * (arcCtrlY - arcBaseY)).toFixed(1));
+  const dotX = $derived((
+    (1 - heroProgress) * (1 - heroProgress) * arcStartX +
+    2 * (1 - heroProgress) * heroProgress * arcCtrlX +
+    heroProgress * heroProgress * arcEndX
+  ).toFixed(1));
+  const dotY = $derived((
+    (1 - heroProgress) * (1 - heroProgress) * arcBaseY +
+    2 * (1 - heroProgress) * heroProgress * arcCtrlY +
+    heroProgress * heroProgress * arcBaseY
+  ).toFixed(1));
 </script>
 
 <!-- TAB 01: HOME (CALM MUSIC DASHBOARD — NEVER THE FULL NOW PLAYING SCREEN) -->
@@ -55,6 +67,7 @@
         size={30}
         checked={theme.themeMode === 'dark'}
         tone={theme.themeMode}
+        accent={theme.accentConfig}
         motionReduced={theme.motionReduced}
         label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
         onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
@@ -87,20 +100,20 @@
     <svg class="atmos-arc-svg" viewBox="0 0 280 80" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="moteSageArcFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#4E856B" stop-opacity={theme.themeMode === 'light' ? '0.28' : '0.32'} />
-          <stop offset="100%" stop-color="#4E856B" stop-opacity="0" />
+          <stop offset="0%" stop-color={theme.accentConfig.brand} stop-opacity={theme.themeMode === 'light' ? '0.28' : '0.32'} />
+          <stop offset="100%" stop-color={theme.accentConfig.brand} stop-opacity="0" />
         </linearGradient>
       </defs>
       <path d="M 6 64 Q 140 -40 274 64" stroke={theme.themeMode === 'light' ? 'rgba(20, 24, 22, 0.14)' : 'rgba(229, 235, 231, 0.14)'} stroke-width="1" />
-      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteSageArcFill)" />
-      <path d="M 24 64 Q 140 -26 256 64" stroke={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.35)' : 'rgba(116, 176, 147, 0.32)'} stroke-width="1.3" stroke-linecap="round" />
-      <path d={`M ${arcStartX} ${arcBaseY} Q ${(arcStartX + heroProgress * ((arcEndX - arcStartX) / 2)).toFixed(1)} ${(arcBaseY - heroProgress * arcPeakLift).toFixed(1)} ${dotX} ${dotY}`} stroke={theme.themeMode === 'light' ? '#34614B' : '#74B093'} stroke-width="2" stroke-linecap="round" />
-      <line x1={dotX} y1={dotY} x2={dotX} y2={arcBaseY} stroke={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.55)' : 'rgba(116, 176, 147, 0.55)'} stroke-width="1" stroke-dasharray="2.5 2.5" />
+      <path d={`M ${arcStartX} ${arcBaseY} Q ${subCtrlX} ${subCtrlY} ${dotX} ${dotY} L ${dotX} ${arcBaseY} Z`} fill="url(#moteSageArcFill)" />
+      <path d={`M ${arcStartX} ${arcBaseY} Q ${arcCtrlX} ${arcCtrlY} ${arcEndX} ${arcBaseY}`} stroke="var(--mote-accent)" stroke-opacity={theme.themeMode === 'light' ? '0.35' : '0.32'} stroke-width="1.3" stroke-linecap="round" />
+      <path d={`M ${arcStartX} ${arcBaseY} Q ${subCtrlX} ${subCtrlY} ${dotX} ${dotY}`} stroke={theme.accentPrimary} stroke-width="2" stroke-linecap="round" />
+      <line x1={dotX} y1={dotY} x2={dotX} y2={arcBaseY} stroke={theme.accentPrimary} stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2.5 2.5" />
       <circle cx={arcStartX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} />
       <circle cx={arcEndX} cy={arcBaseY} r="2.8" fill={theme.themeMode === 'light' ? '#141816' : '#E5EBE7'} />
-      <circle cx={dotX} cy={arcBaseY} r="2.6" fill={theme.themeMode === 'light' ? '#34614B' : '#74B093'} />
-      <circle cx={dotX} cy={dotY} r="8" fill={theme.themeMode === 'light' ? 'rgba(52, 97, 75, 0.2)' : 'rgba(116, 176, 147, 0.24)'} />
-      <circle cx={dotX} cy={dotY} r="4.2" fill={theme.themeMode === 'light' ? '#34614B' : '#74B093'} />
+      <circle cx={dotX} cy={arcBaseY} r="2.6" fill={theme.accentPrimary} />
+      <circle cx={dotX} cy={dotY} r="8" fill={theme.accentPrimary} fill-opacity={theme.themeMode === 'light' ? '0.2' : '0.24'} />
+      <circle cx={dotX} cy={dotY} r="4.2" fill={theme.accentPrimary} />
     </svg>
 
     <div class="atmos-metrics-3col">
@@ -190,13 +203,19 @@
           <button
             type="button"
             class="entry-point-tile"
-            onclick={player.openQueue}
+            onclick={() => {
+              nav.pushNavSnapshot();
+              library.songsFilterFavorites = false;
+              library.setSongSort('recent');
+              nav.tab = 'Library';
+              void nav.openLibraryCategory('Songs', false);
+            }}
           >
             <span class="entry-point-icon" aria-hidden="true">
-              <Queue size={15} weight="regular" />
+              <Clock size={15} weight="regular" />
             </span>
-            <strong>Queue</strong>
-            <small>{player.playback?.queueCount ?? 0} queued</small>
+            <strong>Recent</strong>
+            <small>Recently added</small>
           </button>
         </div>
       </section>
@@ -365,49 +384,9 @@
               onQueue={(s) => library.addSongToQueue(s, false)}
               onQueueNext={(s) => library.addSongToQueue(s, true)}
               onDetails={dialogs.openTrackDetails}
+              onShare={library.shareSong}
               onDelete={(s) => dialogs.deleteTargetTrack = s}
             />
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    <!-- Recently Added Albums -->
-    {#if player.homeRecentAlbums.length > 0}
-      <section aria-label="Recently added">
-        <div class="section-heading">
-          <h2>recently added</h2>
-          <button
-            type="button"
-            class="section-heading-action"
-            onclick={() => {
-              nav.pushNavSnapshot();
-              nav.tab = 'Library';
-              void nav.openLibraryCategory('Albums', false);
-            }}
-          >
-            <span>albums</span>
-            <CaretRight size={14} weight="regular" />
-          </button>
-        </div>
-        <div class="home-albums-strip">
-          {#each player.homeRecentAlbums as album (`${album.title}\0${album.artist ?? ''}`)}
-            <button
-              type="button"
-              class="home-album-card"
-              onclick={() => {
-                nav.pushNavSnapshot();
-                nav.tab = 'Library';
-                nav.libraryCategory = 'Albums';
-                void library.openAlbum(album, false);
-              }}
-            >
-              <span class="home-album-art">
-                <Artwork id={album.coverTrackId} className="player-art-image" iconSize={26} />
-              </span>
-              <strong dir="auto">{album.title}</strong>
-              <small dir="auto">{album.artist || 'unknown artist'}</small>
-            </button>
           {/each}
         </div>
       </section>

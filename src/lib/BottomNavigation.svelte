@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { House, MagnifyingGlass, MusicNote } from 'phosphor-svelte';
-  import { createLiquidPillController } from './liquid-pill';
+  import { createLiquidPillController, type LiquidPillAccentColors } from './liquid-pill';
   import { horizontalChoices } from './ui-actions';
 
   export type Tab = 'Home' | 'Library' | 'Search';
@@ -11,10 +11,11 @@
     activeTab: Tab;
     onSelect: (tab: Tab) => void;
     tone?: 'light' | 'dark';
+    accent?: LiquidPillAccentColors;
     motionReduced?: boolean;
   }
 
-  let { activeTab, onSelect, tone = 'dark', motionReduced = false }: Props = $props();
+  let { activeTab, onSelect, tone = 'dark', accent, motionReduced = false }: Props = $props();
 
   const navItems: readonly { name: Tab; icon: typeof House; fx: NimbusFx }[] = [
     { name: 'Home', icon: House, fx: 'glow' },
@@ -58,6 +59,12 @@
     getItemCount: () => navItems.length,
     getActiveIndex: () => activeIndex,
     getDarkFactor: () => darkFactor,
+    getAccentColors: () => accent ?? {
+      pillLight0: [0.180, 0.345, 0.267],
+      pillLight1: [0.345, 0.565, 0.459],
+      pillRimL: [0.525, 0.780, 0.667],
+      pillRimD: [0.455, 0.690, 0.576],
+    },
     getReduceMotion: () => motionReduced,
     onGlChange: (next) => {
       glState = next;
@@ -95,8 +102,9 @@
   });
 
   $effect(() => {
-    // Redraw immediately when theme tone switches
+    // Redraw immediately when theme tone or accent switches
     void darkFactor;
+    void accent;
     controller.draw();
   });
 </script>
@@ -192,6 +200,7 @@
     top: -10px;
     z-index: -1;
     pointer-events: none;
+    contain: strict;
     transform: translateZ(0);
   }
   .nimbus-nav[data-gl='off'] .nimbus-water {
@@ -210,12 +219,12 @@
     will-change: transform, width;
     background:
       radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%),
-      linear-gradient(180deg, #4E856B 0%, #34614B 100%);
+      linear-gradient(180deg, var(--mote-brand, #4E856B) 0%, var(--mote-btn-bg, #34614B) 100%);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.44),
       inset 0 -2px 6px rgba(11, 13, 12, 0.22),
-      inset 0 0 0 1px rgba(134, 199, 170, 0.36),
-      0 6px 16px -6px rgba(52, 97, 75, 0.42);
+      inset 0 0 0 1px rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.36),
+      0 6px 16px -6px rgba(var(--mote-btn-rgb, 52, 97, 75), 0.42);
   }
   .nimbus-nav[data-tone='dark'] .nimbus-drop {
     background:
@@ -223,7 +232,7 @@
       linear-gradient(180deg, #F3F5F3 0%, #DCE4DF 100%);
     box-shadow:
       inset 0 1px 1px #FFFFFF,
-      inset 0 -2px 5px rgba(78, 133, 107, 0.18),
+      inset 0 -2px 5px rgba(var(--mote-brand-rgb, 78, 133, 107), 0.18),
       inset 0 0 0 1px rgba(255, 255, 255, 0.85),
       0 6px 16px -6px rgba(0, 0, 0, 0.52);
   }
@@ -257,11 +266,12 @@
     border-radius: 999px;
     background: transparent;
     color: var(--n-fg-soft);
+    contain: layout style;
     cursor: pointer;
     outline: none;
     -webkit-tap-highlight-color: transparent;
     transition:
-      color 0.25s ease,
+      color 0.18s ease,
       transform var(--mote-duration-tap) var(--mote-ease-decel);
   }
   .nav-tab:active {
@@ -292,7 +302,7 @@
     width: 20px;
     height: 20px;
     flex: none;
-    transition: transform 0.42s cubic-bezier(0.3, 1.6, 0.5, 1);
+    transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
   }
   .nv-ico {
     position: relative;
@@ -300,6 +310,7 @@
     place-items: center;
     width: 20px;
     height: 20px;
+    will-change: transform;
   }
   .nav-tab.active .tab-icon-wrap {
     transform: translateY(-1px) scale(1.06);
@@ -323,10 +334,10 @@
       transform: scale(0.72);
     }
     60% {
-      transform: scale(1.2);
+      transform: scale(1.18);
     }
     100% {
-      transform: translateY(-1px) scale(1.06);
+      transform: none;
     }
   }
 
@@ -348,7 +359,7 @@
       transform: translateY(-2px) scale(0.98, 1.04);
     }
     100% {
-      transform: translateY(-1px) scale(1.06);
+      transform: none;
     }
   }
 
@@ -358,7 +369,7 @@
   }
   @keyframes nvDrop {
     0% {
-      transform: translateY(-1px);
+      transform: none;
     }
     26% {
       transform: translateY(-10px) scale(0.9, 1.12);
@@ -373,7 +384,7 @@
       transform: translateY(0) scale(1.03, 0.98);
     }
     100% {
-      transform: translateY(-1px) scale(1.06);
+      transform: none;
     }
   }
   .nv-ico[data-fx='drop']::before,
@@ -388,6 +399,7 @@
     border-radius: 50%;
     background: currentColor;
     opacity: 0;
+    will-change: transform, opacity;
     pointer-events: none;
   }
   .nv-ico[data-fx='drop']::before {

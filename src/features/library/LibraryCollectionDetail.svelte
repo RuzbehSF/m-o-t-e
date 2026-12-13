@@ -56,6 +56,7 @@
         onQueue={(s) => library.addSongToQueue(s, false)}
         onQueueNext={(s) => library.addSongToQueue(s, true)}
         onDetails={dialogs.openTrackDetails}
+        onShare={library.shareSong}
         onDelete={(s) => dialogs.deleteTargetTrack = s}
       />
     {/each}
@@ -108,6 +109,7 @@
         onQueue={(s) => library.addSongToQueue(s, false)}
         onQueueNext={(s) => library.addSongToQueue(s, true)}
         onDetails={dialogs.openTrackDetails}
+        onShare={library.shareSong}
         onDelete={(s) => dialogs.deleteTargetTrack = s}
       />
     {/each}

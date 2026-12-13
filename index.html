@@ -2,16 +2,32 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <link rel="preload" href="/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" fetchpriority="high" />
     <link rel="preload" href="/fonts/sf-arabic.woff" as="font" type="font/woff" crossorigin="anonymous" />
     <meta name="theme-color" content="#0B0D0C" />
     <link rel="icon" type="image/png" href="/app-icon.png" />
     <title>MOTE</title>
+    <script>
+      try {
+        var bTheme = localStorage.getItem('mote-theme') === 'light' ? 'light' : 'dark';
+        var bAcc = localStorage.getItem('mote-accent') || 'sage';
+        var bMap = { sage: '#4E856B', cobalt: '#4C72A4', amber: '#AD6747', fig: '#875A75', teal: '#3D7F87', titanium: '#68706C' };
+        var r = document.documentElement;
+        r.dataset.theme = bTheme;
+        r.dataset.accent = bMap[bAcc] ? bAcc : 'sage';
+        r.style.setProperty('--boot-brand', bMap[bAcc] || '#4E856B');
+        if (bTheme === 'light') {
+          r.style.setProperty('--boot-bg', '#F3F5F3');
+          r.style.setProperty('--boot-fg', '#141816');
+          r.style.colorScheme = 'light';
+        }
+      } catch (e) {}
+    </script>
     <style>
-      :root { background: #0B0D0C; color-scheme: dark; }
+      :root { background: var(--boot-bg, #0B0D0C); color-scheme: dark; }
       :root[data-font-fallback='true'] { --mote-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #0B0D0C; color: #E5EBE7; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--boot-bg, #0B0D0C); color: var(--boot-fg, #E5EBE7); }
       #font-boot {
         position: fixed;
         inset: 0;
@@ -21,8 +37,8 @@
         align-items: center;
         justify-content: center;
         gap: 16px;
-        background: #0B0D0C;
-        color: #E5EBE7;
+        background: var(--boot-bg, #0B0D0C);
+        color: var(--boot-fg, #E5EBE7);
         transition: opacity 220ms cubic-bezier(0.2, 0, 0, 1);
       }
       #font-boot.fading { opacity: 0; pointer-events: none; }
@@ -83,18 +99,18 @@
       <svg viewBox="12 56 232 144" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="moteBootGrad" x1="12" y1="0" x2="244" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#E5EBE7" stop-opacity="0" />
-            <stop offset="16%" stop-color="#A7BDB1" stop-opacity="0.46" />
-            <stop offset="50%" stop-color="#E5EBE7" stop-opacity="0.96" />
-            <stop offset="84%" stop-color="#A7BDB1" stop-opacity="0.46" />
-            <stop offset="100%" stop-color="#E5EBE7" stop-opacity="0" />
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0" />
+            <stop offset="16%" stop-color="currentColor" stop-opacity="0.46" />
+            <stop offset="50%" stop-color="currentColor" stop-opacity="0.96" />
+            <stop offset="84%" stop-color="currentColor" stop-opacity="0.46" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
           </linearGradient>
         </defs>
         <path class="boot-wave boot-w1" pathLength="100" d="M 16 134.0 C 38 134.0, 48 75.5, 70 75.5 C 92 75.5, 106 138.8, 128 138.8 C 150 138.8, 164 75.5, 186 75.5 C 208 75.5, 218 134.0, 240 134.0" stroke="url(#moteBootGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
         <path class="boot-wave boot-w2" pathLength="100" d="M 16 147.9 C 38 147.9, 48 89.4, 70 89.4 C 92 89.4, 106 152.7, 128 152.7 C 150 152.7, 164 89.4, 186 89.4 C 208 89.4, 218 147.9, 240 147.9" stroke="url(#moteBootGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
         <path class="boot-wave boot-w3" pathLength="100" d="M 16 161.8 C 38 161.8, 48 103.3, 70 103.3 C 92 103.3, 106 166.6, 128 166.6 C 150 166.6, 164 103.3, 186 103.3 C 208 103.3, 218 161.8, 240 161.8" stroke="url(#moteBootGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
         <path class="boot-wave boot-w4" pathLength="100" d="M 16 175.7 C 38 175.7, 48 117.2, 70 117.2 C 92 117.2, 106 180.5, 128 180.5 C 150 180.5, 164 117.2, 186 117.2 C 208 117.2, 218 175.7, 240 175.7" stroke="url(#moteBootGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-        <circle class="boot-mote" cx="128" cy="114.2" r="11.5" fill="#4E856B" />
+        <circle class="boot-mote" cx="128" cy="114.2" r="11.5" fill="var(--boot-brand, #4E856B)" />
       </svg>
       <span>mote</span>
     </div>

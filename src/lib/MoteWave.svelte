@@ -29,14 +29,14 @@
   <path
     class="wave-layer wave-secondary"
     d="M 4 18 C 16 34, 28 34, 40 18 C 52 2, 66 2, 78 18 C 90 34, 104 34, 116 18"
-    stroke="rgba(195, 222, 255, 0.65)"
+    stroke="rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.72)"
     stroke-width="1.25"
     stroke-linecap="round"
   />
   <path
     class="wave-layer wave-tertiary"
     d="M 4 18 C 20 5, 36 31, 52 18 C 68 5, 84 31, 100 18 C 106 12, 111 14, 116 18"
-    stroke="rgba(150, 198, 255, 0.42)"
+    stroke="rgba(var(--mote-accent-rgb, 116, 176, 147), 0.48)"
     stroke-width="1.1"
     stroke-linecap="round"
   />
@@ -94,21 +94,21 @@
 
   :global(:root[data-theme='light'] .search-hero-card) .mote-wave line,
   :global(:root[data-theme='light'] .continue-card) .mote-wave line {
-    stroke: rgba(37, 99, 235, 0.24);
+    stroke: rgba(var(--mote-btn-rgb, 52, 97, 75), 0.24);
   }
 
   :global(:root[data-theme='light'] .search-hero-card) .wave-primary,
   :global(:root[data-theme='light'] .continue-card) .wave-primary {
-    stroke: rgba(37, 99, 235, 0.88);
+    stroke: rgba(var(--mote-btn-rgb, 52, 97, 75), 0.88);
   }
 
   :global(:root[data-theme='light'] .search-hero-card) .wave-secondary,
   :global(:root[data-theme='light'] .continue-card) .wave-secondary {
-    stroke: rgba(59, 130, 246, 0.58);
+    stroke: rgba(var(--mote-brand-rgb, 78, 133, 107), 0.62);
   }
 
   :global(:root[data-theme='light'] .search-hero-card) .wave-tertiary,
   :global(:root[data-theme='light'] .continue-card) .wave-tertiary {
-    stroke: rgba(96, 165, 250, 0.42);
+    stroke: rgba(var(--mote-brand-rgb, 78, 133, 107), 0.42);
   }
 </style>

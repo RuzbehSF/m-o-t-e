@@ -160,8 +160,12 @@
       {/if}
     </span>
     <span class="mini-label" bind:this={labelEl}>
-      <strong dir="auto">{title}</strong>
-      <small dir="auto">{artist}</small>
+      {#key playback.trackId ?? title}
+        <span class="mini-label-inner" class:animated={!motionReduced}>
+          <strong dir="auto">{title}</strong>
+          <small dir="auto">{artist}</small>
+        </span>
+      {/key}
     </span>
   </button>
   <button

@@ -41,6 +41,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.ConcurrentHashMap
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -181,6 +182,11 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         this.webView = webView
         val hostActivity = activity as? AppCompatActivity ?: return
         hostActivity.runOnUiThread {
+            webView.settings.apply {
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
+            }
             hostActivity.onBackPressedDispatcher.addCallback(hostActivity, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     val activeWebView = this@AudioPlugin.webView
@@ -1692,61 +1698,120 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun resolveShareableUri(rawUri: Uri): Uri? {
+        if (!DocumentsContract.isDocumentUri(activity, rawUri)) {
+            return rawUri
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val mediaUri = try { MediaStore.getMediaUri(activity, rawUri) } catch (_: Exception) { null }
+            if (mediaUri != null) return mediaUri
+        }
+        val shareDir = File(activity.cacheDir, "shared")
+        if (!shareDir.exists()) shareDir.mkdirs()
+        val cutoff = System.currentTimeMillis() - 3_600_000L
+        shareDir.listFiles()?.forEach { stale ->
+            if (stale.isFile && stale.lastModified() < cutoff) {
+                try { stale.delete() } catch (_: Exception) {}
+            }
+        }
+        var displayName = "audio-${System.currentTimeMillis()}"
+        try {
+            activity.contentResolver.query(rawUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val rawName = c.getString(idx)?.trim().orEmpty()
+                        if (rawName.isNotEmpty()) {
+                            displayName = rawName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_")
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        val outFile = File(shareDir, displayName)
+        return try {
+            activity.contentResolver.openInputStream(rawUri)?.use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outFile)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     @Command
     fun shareTracks(invoke: Invoke) {
         val args = invoke.parseArgs(ShareTracksArgs::class.java)
-        val uriList = ArrayList<Uri>(args.uris.size)
+        val rawUris = ArrayList<Uri>(args.uris.size)
         for (raw in args.uris) {
             if (raw.length > MAX_URI_LENGTH) continue
             val parsed = Uri.parse(raw)
-            if (parsed.scheme == "content") uriList.add(parsed)
+            if (parsed.scheme == "content") rawUris.add(parsed)
         }
-        if (uriList.isEmpty()) {
+        if (rawUris.isEmpty()) {
             invoke.reject("No shareable device audio files found.")
             return
         }
 
-        val mimeTypes = uriList.mapNotNull { activity.contentResolver.getType(it)?.lowercase(Locale.ROOT) }
-        val commonMime = when {
-            mimeTypes.isEmpty() -> "audio/*"
-            mimeTypes.distinct().size == 1 -> mimeTypes.first()
-            mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
-            else -> "*/*"
-        }
-
-        val shareTitle = args.title?.takeIf { it.isNotBlank() }
-        val clip = ClipData.newUri(activity.contentResolver, shareTitle ?: "Audio", uriList[0])
-        for (idx in 1 until uriList.size) {
-            clip.addItem(ClipData.Item(uriList[idx]))
-        }
-
-        val sendIntent = if (uriList.size == 1) {
-            Intent(Intent.ACTION_SEND).apply {
-                type = commonMime
-                putExtra(Intent.EXTRA_STREAM, uriList[0])
-                clipData = clip
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else {
-            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = commonMime
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
-                clipData = clip
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-
-        val chooser = Intent.createChooser(sendIntent, shareTitle).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        activity.runOnUiThread {
+        Thread({
             try {
-                activity.startActivity(chooser)
-                invoke.resolve()
+                val uriList = ArrayList<Uri>(rawUris.size)
+                for (rawUri in rawUris) {
+                    resolveShareableUri(rawUri)?.let { uriList.add(it) }
+                }
+                if (uriList.isEmpty()) {
+                    activity.runOnUiThread { invoke.reject("Could not prepare audio file for sharing.") }
+                    return@Thread
+                }
+
+                val mimeTypes = uriList.mapNotNull { activity.contentResolver.getType(it)?.lowercase(Locale.ROOT) }
+                val commonMime = when {
+                    mimeTypes.isEmpty() -> "audio/*"
+                    mimeTypes.distinct().size == 1 -> mimeTypes.first()
+                    mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
+                    else -> "*/*"
+                }
+
+                val shareTitle = args.title?.takeIf { it.isNotBlank() }
+                val clip = ClipData.newUri(activity.contentResolver, shareTitle ?: "Audio", uriList[0])
+                for (idx in 1 until uriList.size) {
+                    clip.addItem(ClipData.Item(uriList[idx]))
+                }
+
+                val sendIntent = if (uriList.size == 1) {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = commonMime
+                        putExtra(Intent.EXTRA_STREAM, uriList[0])
+                        clipData = clip
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = commonMime
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
+                        clipData = clip
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+
+                val chooser = Intent.createChooser(sendIntent, shareTitle).apply {
+                    clipData = clip
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.runOnUiThread {
+                    try {
+                        activity.startActivity(chooser)
+                        invoke.resolve()
+                    } catch (error: Exception) {
+                        invoke.reject("Could not open share sheet: ${error.message ?: "no compatible app"}")
+                    }
+                }
             } catch (error: Exception) {
-                invoke.reject("Could not open share sheet: ${error.message ?: "no compatible app"}")
+                activity.runOnUiThread {
+                    invoke.reject("Could not share audio files: ${error.message ?: "operation failed"}")
+                }
             }
-        }
+        }, "MoteShare").start()
     }
 
     @Command

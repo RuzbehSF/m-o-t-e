@@ -1,10 +1,27 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+
+  export interface ToggleAccentColors {
+    toggleTopL: readonly [number, number, number];
+    toggleBotL: readonly [number, number, number];
+    toggleTopD: readonly [number, number, number];
+    toggleBotD: readonly [number, number, number];
+    pillRimL: readonly [number, number, number];
+  }
+
+  const DEFAULT_TOGGLE_ACCENT: ToggleAccentColors = {
+    toggleTopL: [0.455, 0.690, 0.576],
+    toggleBotL: [0.204, 0.380, 0.294],
+    toggleTopD: [0.306, 0.522, 0.420],
+    toggleBotD: [0.157, 0.278, 0.220],
+    pillRimL: [0.525, 0.780, 0.667],
+  };
 
   let {
     checked = false,
     onCheckedChange,
     tone = 'light',
+    accent,
     size = 34,
     disabled = false,
     motionReduced = false,
@@ -14,6 +31,7 @@
     checked?: boolean;
     onCheckedChange?: (checked: boolean) => void;
     tone?: 'light' | 'dark';
+    accent?: ToggleAccentColors;
     size?: number;
     disabled?: boolean;
     motionReduced?: boolean;
@@ -22,58 +40,87 @@
   } = $props();
 
   const VERT = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
-  const FRAG = `precision highp float;
+  const FRAG = `precision mediump float;
 uniform vec2 uRes;uniform float uDpr;uniform float uS;uniform float uTime;uniform vec4 uPill;uniform vec4 uFill;
-uniform vec4 uBlob[6];uniform float uSy[6];uniform vec4 uRip[6];uniform vec3 uMouse;uniform float uDark;uniform float uAmb;uniform float uK;
+uniform vec4 uBlob[6];uniform float uSy;uniform vec4 uRip[4];uniform vec3 uMouse;uniform float uDark;uniform float uAmb;uniform float uHasRip;uniform float uHasSat;uniform vec4 uDropBox;
+uniform vec3 uFillTopL;uniform vec3 uFillBotL;uniform vec3 uFillTopD;uniform vec3 uFillBotD;uniform vec3 uRimL;
 float sdRB(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 float sdCap(vec2 p,vec4 B,float sy){p-=B.xy;p.y/=sy;p.x=max(abs(p.x)-B.z,0.);return(length(p)-B.w)*min(1.,sy);}
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
-float dropD(vec2 p){float d=1e4;for(int i=0;i<6;i++){if(uBlob[i].w>.5){d=smin(d,sdCap(p,uBlob[i],uSy[i]),uK);}}return d;}
+float dropD(vec2 p){
+ float d=smin(sdCap(p,uBlob[0],uSy),sdCap(p,uBlob[1],uSy),10.);
+ if(uHasSat>.5){
+  for(int i=2;i<6;i++){
+   vec4 B=uBlob[i];
+   if(B.w<=.5)break;
+   d=smin(d,length(p-B.xy)-B.w,10.);
+  }
+ }
+ return d;
+}
 float pillD(vec2 p){vec2 h=uPill.zw*.5;return sdRB(p-uPill.xy-h,h,h.y);}
-float fillD(vec2 p){float w=(sin(p.y*.3+uTime*5.)+.6*sin(p.y*.17-uTime*3.3))*uFill.y;float f=smin(p.x-uFill.x-w,dropD(p)+3.+(1.-uFill.z)*60.,9.);return max(pillD(p)+2.,f);}
+float fillRaw(vec2 p,float dd){float w=(sin(p.y*.3+uTime*5.)+.6*sin(p.y*.17-uTime*3.3))*uFill.y;return smin(p.x-uFill.x-w,dd+3.+(1.-uFill.z)*60.,9.);}
 float lens(float d,float w){float t=clamp(-d/w,0.,1.);return sqrt(1.-(1.-t)*(1.-t));}
-float waves(vec2 p){float w=0.;
- for(int i=0;i<6;i++){vec4 R=uRip[i];if(R.w>0.){float x=length(p-R.xy)-R.z*240.;w+=R.w*exp(-R.z*1.7)*sin(x*.3)*exp(-x*x/700.);}}
- vec2 m=p-uMouse.xy;w+=uMouse.z*3.6*exp(-dot(m,m)/1000.);
- w+=uAmb*(sin(p.x*.05+uTime*1.2)*.45+sin(p.x*.13-uTime*.85+p.y*.2)*.25);return w;}
-float H(vec2 p){float dp=pillD(p);float wm=smoothstep(0.,7.,-dp);float wv=wm>0.?waves(p)*wm:0.;return lens(dp,uPill.w*.36)*2.4+lens(fillD(p),9.)*2.2+lens(dropD(p),11.)*7.5+wv;}
+float waves(vec2 p){
+ float w=uAmb*(sin(p.x*.05+uTime*1.2)*.45+sin(p.x*.13-uTime*.85+p.y*.2)*.25);
+ if(uHasRip>.5){
+  for(int i=0;i<4;i++){vec4 R=uRip[i];if(R.w<=0.)break;float x=length(p-R.xy)-R.z*240.;float xs=x*.0377964;w+=R.w*exp(-R.z*1.7)*sin(x*.3)*exp(-xs*xs);}
+ }
+ if(uMouse.z>.01){vec2 m=(p-uMouse.xy)*.0316228;w+=uMouse.z*3.6*exp(-dot(m,m));}
+ return w;
+}
+float Hval(vec2 p,float dp,float dd,float fd){
+ float wm=smoothstep(0.,7.,-dp);
+ float wv=wm>0.?waves(p)*wm:0.;
+ return lens(dp,uPill.w*.36)*2.4+lens(fd,9.)*2.2+lens(dd,11.)*7.5+wv;
+}
 float caus(vec2 p,float t){vec2 q=p;float c=0.;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.1+t),cos(q.x*1.3-t*.7))*.6;c+=1./(1.+16.*abs(sin(q.x)*sin(q.y)));}return c/3.;}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr/uS;
  float dp=pillD(p);
  if(dp>1.5){gl_FragColor=vec4(0.);return;}
- float dd=dropD(p);float fd=fillD(p);
- float h0=H(p);vec3 n=normalize(vec3(h0-H(p+vec2(1.,0.)),h0-H(p+vec2(0.,1.)),1.));
+ bool inBox=p.x>=uDropBox.x&&p.x<=uDropBox.z&&p.y>=uDropBox.y&&p.y<=uDropBox.w;
+ float dd=inBox?dropD(p):100.;
+ float fd=max(dp+2.,fillRaw(p,dd));
+ vec2 px=p+vec2(1.,0.);
+ vec2 py=p+vec2(0.,1.);
+ float dpx=pillD(px);float dpy=pillD(py);
+ float ddx=inBox?dropD(px):100.;float ddy=inBox?dropD(py):100.;
+ float fdx=max(dpx+2.,fillRaw(px,ddx));float fdy=max(dpy+2.,fillRaw(py,ddy));
+ float h0=Hval(p,dp,dd,fd);
+ vec3 n=normalize(vec3(h0-Hval(px,dpx,ddx,fdx),h0-Hval(py,dpy,ddy,fdy),1.));
  vec3 V=vec3(0.,0.,1.);
  float spec=pow(max(dot(reflect(-normalize(vec3(-.45,-.8,.85)),n),V),0.),70.);
  float spec2=pow(max(dot(reflect(-normalize(vec3(.6,.75,.7)),n),V),0.),22.)*.3;
  float fres=clamp((1.-n.z)*4.,0.,1.);
  vec3 irid=.5+.5*cos(6.2831*(vec3(0.,.33,.67)+fres*.85+p.x*.0028+uTime*.035));
- float pm=smoothstep(1.,-1.,dp);float dm=smoothstep(1.,-1.,dd)*smoothstep(1.,-2.,dp);
+ float pm=smoothstep(1.,-1.,dp);float dm=dd<1.5?smoothstep(1.,-1.,dd)*smoothstep(1.,-2.,dp):0.;
  float fm=smoothstep(1.,-1.,fd)*pm;
  float depth=clamp((p.y-uPill.y)/uPill.w,0.,1.);
- vec3 wc=mix(mix(vec3(.455,.690,.576),vec3(.204,.380,.294),depth),mix(vec3(.306,.522,.420),vec3(.157,.278,.220),depth),uDark);
+ vec3 wc=mix(mix(uFillTopL,uFillBotL,depth),mix(uFillTopD,uFillBotD,depth),uDark);
  float cw=(fm>.001)?caus((p+n.xy*8.)*.09,uTime*.8):0.;
- wc+=vec3(.74,.90,.82)*smoothstep(.55,1.,cw)*.28;
+ wc+=mix(vec3(1.),uRimL,.45)*smoothstep(.55,1.,cw)*.28;
  wc=mix(wc,vec3(.95,.97,.96),fm*(1.-smoothstep(0.,2.5,-fd))*.62);
  float wa=fm*(.80+.08*uDark);
  vec3 c=wc*wa;float a=wa;
- float sh=smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.18+.1*uDark);
+ float sh=inBox?smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.18+.1*uDark):0.;
  c=vec3(.02,.04,.03)*sh+c*(1.-sh);a=sh+a*(1.-sh);
  float pa=clamp(pm*(fres*.45+spec*.85+spec2),0.,1.);
  c=mix(vec3(1.),irid,.22*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
- float th=lens(dd,11.);
- float cs=(th*dm>.001)?caus((p+n.xy*th*18.)*.085,uTime*.9):0.;
- vec3 tint=mix(vec3(.94,.96,.95),vec3(.85,.90,.88),uDark);
- float rim=dm*(1.-smoothstep(0.,8.,-dd));
- float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
- float body=.5+.5*clamp(-n.y*3.,-1.,1.);
- float da=dm*(mix(.62,.76,uDark)+.18*body);vec3 dc=mix(tint,vec3(1.),body*.65);
- float la=rim*.20;vec3 lc=mix(vec3(.306,.522,.420),vec3(.525,.780,.667),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
- la=clamp(cres*.7+smoothstep(.6,1.,cs)*.24*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
- la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
- la=dm*smoothstep(-2.,0.,dd)*.35;dc=mix(vec3(1.),lc,.28)*la+dc*(1.-la);da=la+da*(1.-la);
- c=dc+c*(1.-da);a=da+a*(1.-da);
+ if(dm>.001){
+  float th=lens(dd,11.);
+  float cs=th>.001?caus((p+n.xy*th*18.)*.085,uTime*.9):0.;
+  vec3 tint=mix(vec3(.94,.96,.95),vec3(.85,.90,.88),uDark);
+  float rim=dm*(1.-smoothstep(0.,8.,-dd));
+  float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
+  float body=.5+.5*clamp(-n.y*3.,-1.,1.);
+  float da=dm*(mix(.62,.76,uDark)+.18*body);vec3 dc=mix(tint,vec3(1.),body*.65);
+  float la=rim*.20;vec3 lc=mix(uFillTopD,uRimL,uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
+  la=clamp(cres*.7+smoothstep(.6,1.,cs)*.24*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+  la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
+  la=dm*smoothstep(-2.,0.,dd)*.35;dc=mix(vec3(1.),lc,.28)*la+dc*(1.-la);da=la+da*(1.-la);
+  c=dc+c*(1.-da);a=da+a*(1.-da);
+ }
  gl_FragColor=vec4(c,a);
 }`;
 
@@ -97,7 +144,15 @@ void main(){
   }
 
   function initGL(canvas: HTMLCanvasElement): GLC | null {
-    const glCtx = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+    const glCtx = canvas.getContext('webgl', {
+      premultipliedAlpha: true,
+      alpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
     if (!glCtx) return null;
     const sh = (type: number, src: string) => {
       const s = glCtx.createShader(type);
@@ -136,7 +191,7 @@ void main(){
     glCtx.enableVertexAttribArray(loc);
     glCtx.vertexAttribPointer(loc, 2, glCtx.FLOAT, false, 0, 0);
     const u: Record<string, WebGLUniformLocation | null> = {};
-    for (const n of ['uRes', 'uDpr', 'uS', 'uTime', 'uPill', 'uFill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb', 'uK']) {
+    for (const n of ['uRes', 'uDpr', 'uS', 'uTime', 'uPill', 'uFill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb', 'uHasRip', 'uHasSat', 'uDropBox', 'uFillTopL', 'uFillBotL', 'uFillTopD', 'uFillBotD', 'uRimL']) {
       u[n] = glCtx.getUniformLocation(p, n);
     }
     lastViewportW = -1;
@@ -157,10 +212,12 @@ void main(){
   let notifyRaf = 0;
 
   const blobsBuf = new Float32Array(24);
-  const syBuf = new Float32Array(6);
-  const ripsBuf = new Float32Array(24);
+  const ripsBuf = new Float32Array(16);
   let lastViewportW = -1;
   let lastViewportH = -1;
+  let cachedBtnLeft = 0;
+  let cachedBtnTop = 0;
+  let cachedHasBtnRect = false;
 
   function releaseGL(loseCtx = false) {
     const glc = s.glc;
@@ -242,31 +299,50 @@ void main(){
       c.uniform4f(u.uFill, s.fill.x / S, amp, fz, 0);
 
       blobsBuf.fill(0);
-      syBuf.fill(1);
-      blobsBuf[0] = head.x / S;
-      blobsBuf[1] = G.cy / S;
-      blobsBuf[2] = (s.q * (1 - 0.25 * thin)) / S;
-      blobsBuf[3] = (G.r * (1 - 0.12 * thin)) / S;
-      blobsBuf[4] = tail.x / S;
-      blobsBuf[5] = G.cy / S;
-      blobsBuf[6] = (s.q * (1 - 0.8 * thin)) / S;
-      blobsBuf[7] = (G.r * (1 - 0.55 * thin)) / S;
-      syBuf[0] = syBuf[1] = s.sy.s;
+      const hx = head.x / S;
+      const hy = G.cy / S;
+      const hq = (s.q * (1 - 0.25 * thin)) / S;
+      const hr = (G.r * (1 - 0.12 * thin)) / S;
+      const tx = tail.x / S;
+      const tq = (s.q * (1 - 0.8 * thin)) / S;
+      const tr = (G.r * (1 - 0.55 * thin)) / S;
+      blobsBuf[0] = hx;
+      blobsBuf[1] = hy;
+      blobsBuf[2] = hq;
+      blobsBuf[3] = hr;
+      blobsBuf[4] = tx;
+      blobsBuf[5] = hy;
+      blobsBuf[6] = tq;
+      blobsBuf[7] = tr;
+
+      let minX = Math.min(hx - hq - hr, tx - tq - tr);
+      let maxX = Math.max(hx + hq + hr, tx + tq + tr);
+      let minY = hy - Math.max(hr, tr);
+      let maxY = hy + Math.max(hr, tr);
 
       const satCount = Math.min(s.sats.length, 4);
       for (let i = 0; i < satCount; i++) {
         const d = s.sats[i];
         const base = 8 + i * 4;
-        blobsBuf[base] = d.x / S;
-        blobsBuf[base + 1] = d.y / S;
+        const dx = d.x / S;
+        const dy = d.y / S;
+        const dr = d.r / S;
+        blobsBuf[base] = dx;
+        blobsBuf[base + 1] = dy;
         blobsBuf[base + 2] = 0;
-        blobsBuf[base + 3] = d.r / S;
+        blobsBuf[base + 3] = dr;
+        if (dx - dr < minX) minX = dx - dr;
+        if (dx + dr > maxX) maxX = dx + dr;
+        if (dy - dr < minY) minY = dy - dr;
+        if (dy + dr > maxY) maxY = dy + dr;
       }
       c.uniform4fv(u.uBlob, blobsBuf);
-      c.uniform1fv(u.uSy, syBuf);
+      c.uniform1f(u.uSy, s.sy.s);
+      c.uniform1f(u.uHasSat, satCount > 0 ? 1 : 0);
+      c.uniform4f(u.uDropBox, minX - 24, minY - 24, maxX + 24, maxY + 24);
 
       ripsBuf.fill(0);
-      const ripStart = Math.max(0, s.rips.length - 6);
+      const ripStart = Math.max(0, s.rips.length - 4);
       for (let i = ripStart; i < s.rips.length; i++) {
         const p = s.rips[i];
         const base = (i - ripStart) * 4;
@@ -279,7 +355,13 @@ void main(){
       c.uniform3f(u.uMouse, s.mouse.x / S, s.mouse.y / S, s.mouse.s);
       c.uniform1f(u.uDark, s.dark);
       c.uniform1f(u.uAmb, s.reduce ? 0 : 1);
-      c.uniform1f(u.uK, 10);
+      c.uniform1f(u.uHasRip, s.rips.length > 0 ? 1 : 0);
+      const ac = accent ?? DEFAULT_TOGGLE_ACCENT;
+      c.uniform3f(u.uFillTopL, ac.toggleTopL[0], ac.toggleTopL[1], ac.toggleTopL[2]);
+      c.uniform3f(u.uFillBotL, ac.toggleBotL[0], ac.toggleBotL[1], ac.toggleBotL[2]);
+      c.uniform3f(u.uFillTopD, ac.toggleTopD[0], ac.toggleTopD[1], ac.toggleTopD[2]);
+      c.uniform3f(u.uFillBotD, ac.toggleBotD[0], ac.toggleBotD[1], ac.toggleBotD[2]);
+      c.uniform3f(u.uRimL, ac.pillRimL[0], ac.pillRimL[1], ac.pillRimL[2]);
       c.clearColor(0, 0, 0, 0);
       c.clear(c.COLOR_BUFFER_BIT);
       c.drawArrays(c.TRIANGLES, 0, 3);
@@ -318,7 +400,7 @@ void main(){
   function step(dt: number, now: number) {
     const G = s.g;
     const S = G.S;
-    s.time += dt;
+    s.time = (s.time + dt) % 62.8318;
     s.q += (s.qT - s.q) * Math.min(1, dt * 14);
     const home = s.on ? G.xOn : G.xOff;
     const dragging = s.drag.id !== -1 && s.drag.moved;
@@ -376,7 +458,9 @@ void main(){
         });
       }
       const sink = bodies[s.lead].x;
-      s.sats = s.sats.filter((d) => {
+      let writeSat = 0;
+      for (let i = 0; i < s.sats.length; i++) {
+        const d = s.sats[i];
         d.vx += (d.k * (sink - d.x) - 9 * d.vx) * dt;
         d.vy += (90 * (G.cy - d.y) - 7 * d.vy) * dt;
         d.x += d.vx * dt;
@@ -384,9 +468,10 @@ void main(){
         d.x = Math.max(G.xOff - G.r + d.r, Math.min(G.xOn + G.r - d.r, d.x));
         d.y = Math.max(G.cy - G.r + d.r, Math.min(G.cy + G.r - d.r, d.y));
         if (Math.abs(sink - d.x) < G.r * 0.55) d.r -= dt * 30 * S;
-        return d.r > 0.6 * S;
-      });
-      if (s.sats.length) still = false;
+        if (d.r > 0.6 * S) s.sats[writeSat++] = d;
+      }
+      s.sats.length = writeSat;
+      if (writeSat > 0) still = false;
 
       s.fill.v += (70 * (fillT - s.fill.x) - 12 * s.fill.v) * dt;
       s.fill.x += s.fill.v * dt;
@@ -397,12 +482,17 @@ void main(){
     if (s.moving && still) {
       s.moving = false;
       if (!s.reduce) {
-        if (s.rips.length >= 6) s.rips.shift();
+        if (s.rips.length >= 4) s.rips.shift();
         s.rips.push({ x: home, y: G.cy, age: 0, amp: s.split ? 1.1 : 0.6 });
       }
     }
-    s.rips.forEach((p) => { p.age += dt; });
-    s.rips = s.rips.filter((p) => p.age < 1.5);
+    let writeRip = 0;
+    for (let i = 0; i < s.rips.length; i++) {
+      const p = s.rips[i];
+      p.age += dt;
+      if (p.age < 1.5) s.rips[writeRip++] = p;
+    }
+    s.rips.length = writeRip;
     s.mouse.s += ((s.mouse.on ? 1 : 0) - s.mouse.s) * Math.min(1, dt * 7);
   }
 
@@ -506,7 +596,7 @@ void main(){
     const nextG = geometry(size);
     s.g = nextG;
     if (!s.ready) {
-      s.on = checked;
+      s.on = untrack(() => checked);
       s.ready = true;
     }
     s.a.x = s.b.x = s.on ? nextG.xOn : nextG.xOff;
@@ -532,27 +622,37 @@ void main(){
 
   $effect(() => {
     s.dark = tone === 'dark' ? 1 : 0;
+    void accent;
     s.reduce = motionReduced || (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     if (s.ready && s.drag.id === -1) goTo(checked);
-    draw();
+    if (!s.raf) draw();
   });
 
-  const localX = (clientX: number) => clientX - (btnEl?.getBoundingClientRect().left ?? 0) + s.g.PAD;
+  const localX = (clientX: number, refresh = false) => {
+    if (refresh || !cachedHasBtnRect) {
+      const r = btnEl?.getBoundingClientRect();
+      if (r) {
+        cachedBtnLeft = r.left;
+        cachedBtnTop = r.top;
+        cachedHasBtnRect = true;
+      }
+    }
+    return clientX - cachedBtnLeft + s.g.PAD;
+  };
 
   function onPointerDown(e: PointerEvent) {
     if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
     ensureGL();
-    const x = localX(e.clientX);
+    const x = localX(e.clientX, true);
     const head = s.lead === 0 ? s.a : s.b;
     s.drag = { id: e.pointerId, startX: x, grab: x - head.x, moved: false, x: head.x };
     s.suppressClick = false;
     s.qT = s.g.r * 0.32;
     if (!s.reduce) {
       s.sy.v -= 1.2;
-      const r = btnEl?.getBoundingClientRect();
-      if (r) {
-        if (s.rips.length >= 6) s.rips.shift();
-        s.rips.push({ x, y: e.clientY - r.top + s.g.PAD, age: 0, amp: 0.7 });
+      if (cachedHasBtnRect) {
+        if (s.rips.length >= 4) s.rips.shift();
+        s.rips.push({ x, y: e.clientY - cachedBtnTop + s.g.PAD, age: 0, amp: 0.7 });
       }
     }
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch {}
@@ -561,10 +661,10 @@ void main(){
 
   function onPointerMove(e: PointerEvent) {
     const G = s.g;
-    const r = btnEl?.getBoundingClientRect();
-    if (e.pointerType === 'mouse' && r) {
-      s.mouse.x = e.clientX - r.left + G.PAD;
-      s.mouse.y = e.clientY - r.top + G.PAD;
+    if (e.pointerType === 'mouse') {
+      const x = localX(e.clientX);
+      s.mouse.x = x;
+      s.mouse.y = e.clientY - cachedBtnTop + G.PAD;
       s.mouse.on = true;
     }
     if (s.drag.id === e.pointerId) {
@@ -583,10 +683,12 @@ void main(){
         if (!s.on && t > 0.68) {
           s.split = false;
           commit(true);
+          if (s.rips.length >= 4) s.rips.shift();
           s.rips.push({ x: G.xOn, y: G.cy, age: 0, amp: 0.9 });
         } else if (s.on && t < 0.32) {
           s.split = false;
           commit(false);
+          if (s.rips.length >= 4) s.rips.shift();
           s.rips.push({ x: G.xOff, y: G.cy, age: 0, amp: 0.9 });
         }
       }
@@ -669,7 +771,7 @@ void main(){
   .nimbus-toggle {
     --t-tint: rgba(255, 255, 255, 0.24);
     --t-rim: rgba(255, 255, 255, 0.85);
-    --t-ico-off: #34614B;
+    --t-ico-off: var(--mote-accent, #34614B);
     --t-ico-on: #141816;
     position: relative;
     display: inline-block;
@@ -681,6 +783,7 @@ void main(){
     border-radius: 999px;
     cursor: pointer;
     isolation: isolate;
+    contain: layout style;
     vertical-align: middle;
     touch-action: pan-y;
     -webkit-tap-highlight-color: transparent;
@@ -692,7 +795,7 @@ void main(){
   .nimbus-toggle[data-tone='dark'] {
     --t-tint: rgba(11, 13, 12, 0.42);
     --t-rim: rgba(229, 235, 231, 0.26);
-    --t-ico-off: #74B093;
+    --t-ico-off: var(--mote-accent, #74B093);
     --t-ico-on: #E5EBE7;
   }
 
@@ -733,6 +836,8 @@ void main(){
     position: absolute;
     z-index: -1;
     pointer-events: none;
+    contain: strict;
+    transform: translateZ(0);
   }
 
   .nimbus-toggle[data-gl='off'] .nt-water {
@@ -758,7 +863,7 @@ void main(){
     left: 2px;
     top: 2px;
     bottom: 2px;
-    background: linear-gradient(180deg, #74B093, #34614B);
+    background: linear-gradient(180deg, var(--mote-accent, #74B093), var(--mote-btn-bg, #34614B));
     opacity: 0.85;
   }
 
@@ -770,7 +875,7 @@ void main(){
       rgba(243, 245, 243, 0.90);
     box-shadow:
       inset 0 1px 1px #FFFFFF,
-      inset 0 -2px 5px rgba(78, 133, 107, 0.18),
+      inset 0 -2px 5px rgba(var(--mote-brand-rgb, 78, 133, 107), 0.18),
       inset 0 0 0 1px rgba(255, 255, 255, 0.6),
       0 4px 10px -3px rgba(20, 24, 22, 0.30);
   }
@@ -781,12 +886,12 @@ void main(){
       rgba(229, 235, 231, 0.64);
     box-shadow:
       inset 0 1px 1px rgba(255, 255, 255, 0.7),
-      inset 0 0 0 1px rgba(134, 199, 170, 0.28),
+      inset 0 0 0 1px rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.28),
       0 4px 10px -3px rgba(0, 0, 0, 0.6);
   }
 
   .nimbus-toggle[data-tone='dark'] .nt-fill {
-    background: linear-gradient(180deg, #5D9B7E, #34614B);
+    background: linear-gradient(180deg, var(--mote-btn-top, #5D9B7E), var(--mote-btn-bg, #34614B));
   }
 
   .nt-icon {

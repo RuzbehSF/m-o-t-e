@@ -242,11 +242,11 @@
     padding: 16px;
     border-radius: 26px;
     background:
-      radial-gradient(ellipse 85% 65% at 50% 18%, rgba(110, 195, 255, 0.22) 0%, rgba(28, 56, 98, 0.34) 48%, rgba(10, 18, 36, 0.94) 100%);
-    border: 1px solid rgba(190, 228, 255, 0.24);
+      radial-gradient(ellipse 85% 65% at 50% 18%, rgba(var(--mote-brand-rgb, 78, 133, 107), 0.22) 0%, rgba(var(--mote-btn-rgb, 52, 97, 75), 0.16) 48%, rgba(12, 12, 14, 0.94) 100%);
+    border: 1px solid rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.26);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.38),
-      inset 0 0 28px rgba(0, 162, 255, 0.10);
+      inset 0 1px 1px rgba(255, 255, 255, 0.32),
+      inset 0 0 28px rgba(var(--mote-brand-rgb, 78, 133, 107), 0.10);
   }
 
   .radial-dial-stage {
@@ -329,7 +329,7 @@
     background:
       radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
       var(--mote-btn-bg);
-    border-color: rgba(134, 199, 170, 0.38);
+    border-color: rgba(var(--mote-accent-bright-rgb), 0.38);
     color: var(--mote-btn-fg);
   }
 
@@ -337,5 +337,14 @@
     display: flex;
     gap: 10px;
     margin-top: 2px;
+  }
+
+  :global(:root[data-theme='light']) .radial-timer {
+    background:
+      radial-gradient(ellipse 85% 65% at 50% 18%, rgba(var(--mote-brand-rgb, 78, 133, 107), 0.14) 0%, rgba(var(--mote-brand-rgb, 78, 133, 107), 0.04) 55%, rgba(255, 255, 255, 0.88) 100%);
+    border-color: var(--mote-glass-border);
+    box-shadow:
+      inset 0 1.5px 1px #FFFFFF,
+      0 8px 24px rgba(20, 24, 22, 0.08);
   }
 </style>

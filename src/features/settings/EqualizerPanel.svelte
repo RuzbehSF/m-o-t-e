@@ -2,6 +2,7 @@
   import { nativeAudioAvailable } from '../../lib/audio';
   import DotMatrixText from '../../lib/DotMatrixText.svelte';
   import { player } from '../../state/playback.svelte';
+  import { theme } from '../../state/theme.svelte';
   import {
     EQ_BAND_LABELS,
     EQ_BAND_SHORT,
@@ -41,6 +42,10 @@
   }
 
   const eqPts = $derived(eqPoints(player.audioLabBands));
+  const isLight = $derived(theme.themeMode === 'light');
+  const eqColor = $derived(theme.accentPrimary);
+  const bandXs = [26, 93, 160, 227, 294];
+  let eqDragging = $state(false);
 </script>
 
 <section class="settings-section">
@@ -65,17 +70,26 @@
         <svg class="eq-curve-svg" viewBox="0 0 320 88" preserveAspectRatio="none">
           <defs>
             <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
-              <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.01" />
+              <stop offset="0%" stop-color={eqColor} stop-opacity={isLight ? '0.26' : '0.32'} />
+              <stop offset="100%" stop-color={eqColor} stop-opacity="0.01" />
             </linearGradient>
           </defs>
-          <line x1="12" y1="14" x2="308" y2="14" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
-          <line x1="12" y1="44" x2="308" y2="44" stroke="rgba(255, 255, 255, 0.2)" stroke-width="1" stroke-dasharray="3 4" />
-          <line x1="12" y1="74" x2="308" y2="74" stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" />
+          {#each bandXs as bx (bx)}
+            <line class="eq-band-guide" x1={bx} y1="10" x2={bx} y2="78" />
+          {/each}
+          <line class="eq-grid-line" x1="12" y1="14" x2="308" y2="14" />
+          <line class="eq-zero-line" x1="12" y1="44" x2="308" y2="44" />
+          <line class="eq-grid-line" x1="12" y1="74" x2="308" y2="74" />
           <path d={eqAreaPath(eqPts)} fill="url(#eqAreaGrad)" />
-          <path d={eqCurvePath(eqPts)} fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+          <path class="eq-curve-stroke" d={eqCurvePath(eqPts)} />
           {#each eqPts as pt, i (i)}
-            <circle cx={pt.x} cy={pt.y} r="3.5" fill="#FFFFFF" stroke="#241826" stroke-width="1.5" />
+            <circle
+              class="eq-curve-dot"
+              class:active={player.audioLabBands[i] !== 0}
+              cx={pt.x}
+              cy={pt.y}
+              r={player.audioLabBands[i] !== 0 ? 3.8 : 3.2}
+            />
           {/each}
         </svg>
         <span class="eq-scale-label top">+12</span>
@@ -84,7 +98,7 @@
       </div>
 
       <!-- 5 Vertical Hardware Faders -->
-      <div class="eq-faders">
+      <div class="eq-faders" class:eq-smooth={!eqDragging && !theme.motionReduced}>
         {#each player.audioLabBands as gain, index (index)}
           {@const pct = ((gain + 12) / 24) * 100}
           {@const fillBottom = gain >= 0 ? 50 : pct}
@@ -94,7 +108,7 @@
               <DotMatrixText
                 value={gain > 0 ? `+${gain}` : String(gain)}
                 height={13}
-                color={gain !== 0 ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)'}
+                color={gain !== 0 ? eqColor : (isLight ? '#5E6B64' : '#7E8C84')}
               />
             </span>
             <div
@@ -105,10 +119,10 @@
               aria-valuemin={-12}
               aria-valuemax={12}
               aria-valuenow={gain}
-              onpointerdown={(e) => player.onEqFaderDown(index, e)}
+              onpointerdown={(e) => { eqDragging = true; player.onEqFaderDown(index, e); }}
               onpointermove={(e) => player.onEqFaderMove(index, e)}
-              onpointerup={(e) => player.onEqFaderUp(index, e)}
-              onpointercancel={(e) => player.onEqFaderUp(index, e)}
+              onpointerup={(e) => { eqDragging = false; player.onEqFaderUp(index, e); }}
+              onpointercancel={(e) => { eqDragging = false; player.onEqFaderUp(index, e); }}
               ondblclick={() => player.resetEqBand(index)}
             >
               <span class="eq-fader-rail"></span>
@@ -118,7 +132,7 @@
                 style:bottom={`${fillBottom}%`}
                 style:height={`${fillHeight}%`}
               ></span>
-              <span class="eq-fader-thumb" style:bottom={`${pct}%`}></span>
+              <span class="eq-fader-thumb" class:active={gain !== 0} style:bottom={`${pct}%`}></span>
             </div>
             <span class="eq-freq-label">
               <strong>{EQ_BAND_SHORT[index]}</strong>

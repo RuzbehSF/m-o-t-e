@@ -217,7 +217,7 @@
       {/if}
 
       {#if !nav.settings && (!nav.nowPlayingOpen || nav.nowPlayingClosing)}
-        <BottomNavigation activeTab={nav.tab} tone={theme.themeMode} motionReduced={theme.motionReduced} onSelect={nav.switchTab} />
+        <BottomNavigation activeTab={nav.tab} tone={theme.themeMode} accent={theme.accentConfig} motionReduced={theme.motionReduced} onSelect={nav.switchTab} />
       {/if}
     </div>
   {/if}

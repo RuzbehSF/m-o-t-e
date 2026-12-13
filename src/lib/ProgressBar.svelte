@@ -279,7 +279,7 @@
   .progress-fill {
     height: 100%;
     border-radius: 999px;
-    background: var(--mote-progress-grad, linear-gradient(90deg, #4E856B 0%, #74B093 100%));
+    background: var(--mote-progress-grad);
   }
   .progress-thumb {
     position: absolute;
@@ -290,10 +290,10 @@
     background:
       radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%),
       #E5EBE7;
-    border: 1px solid rgba(134, 199, 170, 0.72);
+    border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.72);
     box-shadow:
       inset 0 1px 1px #FFFFFF,
-      0 2px 8px rgba(52, 97, 75, 0.40);
+      0 2px 8px rgba(var(--mote-btn-rgb), 0.40);
     transform: translate(-50%, -50%) scale(0.9);
     transition: transform var(--mote-duration-tap) var(--mote-ease-decel);
   }

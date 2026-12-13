@@ -10,6 +10,7 @@
     Play,
     Queue,
     Scan,
+    ShareNetwork,
     SlidersHorizontal,
     Sun,
     Timer,
@@ -81,6 +82,14 @@
               <span>song details &amp; tags</span>
             </span>
           </button>
+          {#if player.playback.trackId}
+            <button type="button" class="menu-list-item" onclick={() => { const id = player.playback?.trackId ?? null; dialogs.menuSheetOpen = false; void library.shareTrackId(id); }}>
+              <span class="menu-list-left">
+                <ShareNetwork size={18} weight="regular" />
+                <span>share track</span>
+              </span>
+            </button>
+          {/if}
           <button type="button" class="menu-list-item" onclick={() => nav.openSettings('playback')}>
             <span class="menu-list-left">
               <SlidersHorizontal size={18} weight="regular" />

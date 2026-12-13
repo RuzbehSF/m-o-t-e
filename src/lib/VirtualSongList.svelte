@@ -22,6 +22,7 @@
     onQueue,
     onQueueNext,
     onDetails,
+    onShare,
     onDelete,
   }: {
     songs: LibraryTrack[];
@@ -41,6 +42,7 @@
     onQueue: (song: LibraryTrack) => void;
     onQueueNext: (song: LibraryTrack) => void;
     onDetails: (song: LibraryTrack) => void;
+    onShare?: (song: LibraryTrack) => void;
     onDelete: (song: LibraryTrack) => void;
   } = $props();
 
@@ -129,6 +131,7 @@
           {onQueue}
           {onQueueNext}
           {onDetails}
+          {onShare}
           {onDelete}
         />
       </div>

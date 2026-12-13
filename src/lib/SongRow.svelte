@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { Check, DotsThreeVertical, FolderPlus, Heart, Info, ListPlus, Playlist, Trash } from 'phosphor-svelte';
+  import { Check, DotsThreeVertical, FolderPlus, Heart, Info, ListPlus, Playlist, ShareNetwork, Trash } from 'phosphor-svelte';
   import Artwork from './Artwork.svelte';
   import { formatTime } from './audio';
   import type { LibraryTrack } from './library';
@@ -23,6 +23,7 @@
     onQueue,
     onQueueNext,
     onDetails,
+    onShare,
     onDelete,
   }: {
     song: LibraryTrack;
@@ -40,6 +41,7 @@
     onQueue?: (song: LibraryTrack) => void;
     onQueueNext?: (song: LibraryTrack) => void;
     onDetails?: (song: LibraryTrack) => void;
+    onShare?: (song: LibraryTrack) => void;
     onDelete?: (song: LibraryTrack) => void;
   } = $props();
 
@@ -63,7 +65,7 @@
     const rect = menu.getBoundingClientRect();
     const dock = document.querySelector<HTMLElement>('.bottom-dock');
     const bottomLimit = dock ? dock.getBoundingClientRect().top - 8 : window.innerHeight - 16;
-    menuOpenUpward = rect.bottom + 240 > bottomLimit && rect.top > 240;
+    menuOpenUpward = rect.bottom + 280 > bottomLimit && rect.top > 280;
   }
 
   function handleMenuToggle() {
@@ -133,7 +135,7 @@
     };
   });
 
-  const hasActions = $derived(Boolean(onFavorite || onQueueNext || onQueue || onAdd || onDetails || onDelete));
+  const hasActions = $derived(Boolean(onFavorite || onQueueNext || onQueue || onAdd || onDetails || onShare || onDelete));
 </script>
 
 <div
@@ -243,6 +245,15 @@
           >
             <Info size={16} weight="regular" />
             <span>song details</span>
+          </button>
+        {/if}
+        {#if onShare}
+          <button
+            type="button"
+            onclick={() => { closeMenu(); onShare?.(song); }}
+          >
+            <ShareNetwork size={16} weight="regular" />
+            <span>share</span>
           </button>
         {/if}
         {#if onDelete}

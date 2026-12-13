@@ -14,12 +14,12 @@
   } = $props();
 
   const FALLBACK_PALETTES: [string, string, string][] = [
-    ['#4E856B', '#74B093', '#A8CBB8'],
-    ['#3E6E58', '#5D9B7E', '#86C7AA'],
-    ['#4B685B', '#739585', '#B0C8BC'],
-    ['#34614B', '#4E856B', '#74B093'],
-    ['#557063', '#84A393', '#C0D4C9'],
-    ['#2E5341', '#4E856B', '#86C7AA'],
+    ['var(--mote-brand, #4E856B)', 'var(--mote-accent, #74B093)', 'color-mix(in srgb, var(--mote-accent, #74B093) 76%, #FFFFFF)'],
+    ['color-mix(in srgb, var(--mote-brand, #4E856B) 84%, #0C0C0D)', 'var(--mote-btn-top, #5D9B7E)', 'color-mix(in srgb, var(--mote-accent, #74B093) 86%, #FFFFFF)'],
+    ['color-mix(in srgb, var(--mote-brand, #4E856B) 78%, #8A8E93)', 'color-mix(in srgb, var(--mote-accent, #74B093) 82%, #8A8E93)', 'color-mix(in srgb, var(--mote-accent, #74B093) 72%, #FFFFFF)'],
+    ['var(--mote-btn-bg, #34614B)', 'var(--mote-brand, #4E856B)', 'var(--mote-accent, #74B093)'],
+    ['color-mix(in srgb, var(--mote-brand, #4E856B) 82%, #8A8E93)', 'color-mix(in srgb, var(--mote-accent, #74B093) 86%, #EAEAEA)', 'color-mix(in srgb, var(--mote-accent, #74B093) 70%, #FFFFFF)'],
+    ['color-mix(in srgb, var(--mote-btn-bg, #34614B) 90%, #0C0C0D)', 'var(--mote-brand, #4E856B)', 'color-mix(in srgb, var(--mote-accent, #74B093) 82%, #FFFFFF)'],
   ];
 
   const isHero = $derived(variant === 'hero');
@@ -55,9 +55,9 @@
           <stop offset="100%" stop-color={palette[2]} stop-opacity="0" />
         </radialGradient>
         <linearGradient id={`moteVinylSheen-${gradSuffix}`} x1="48" y1="42" x2="192" y2="198" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#1D2320" />
-          <stop offset="46%" stop-color="#0B0D0C" />
-          <stop offset="100%" stop-color="#151917" />
+          <stop offset="0%" stop-color="#1D1E21" />
+          <stop offset="46%" stop-color="#0C0C0D" />
+          <stop offset="100%" stop-color="#151618" />
         </linearGradient>
         <linearGradient id={`moteOrbitBack-${gradSuffix}`} x1="14" y1="120" x2="226" y2="120" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stop-color={palette[0]} stop-opacity="0.52" />
@@ -111,8 +111,8 @@
 
         <!-- Center Vinyl Label & Spindle Hole -->
         <circle cx="120" cy="120" r="17" fill={palette[0]} fill-opacity="0.22" />
-        <circle cx="120" cy="120" r="14.5" fill="#E5EBE7" />
-        <circle cx="120" cy="120" r="2.3" fill="#0B0D0C" />
+        <circle cx="120" cy="120" r="14.5" fill="#EAEAEA" />
+        <circle cx="120" cy="120" r="2.3" fill="#0C0C0D" />
       </g>
 
       <!-- Fixed tilted Saturn ring (front half) + planet dot -->
@@ -143,10 +143,10 @@
           stroke-linecap="round"
         />
       </g>
-      <!-- Central vinyl disc & crisp sage-ivory label -->
-      <circle cx="50" cy="50" r="27" fill="#151917" stroke={palette[0]} stroke-opacity="0.38" stroke-width="1.4" />
-      <circle cx="50" cy="50" r="7" fill="#E5EBE7" />
-      <circle cx="50" cy="50" r="1.4" fill="#0B0D0C" />
+      <!-- Central vinyl disc & crisp ivory label -->
+      <circle cx="50" cy="50" r="27" fill="var(--mote-surface, #151618)" stroke={palette[0]} stroke-opacity="0.38" stroke-width="1.4" />
+      <circle cx="50" cy="50" r="7" fill="#EAEAEA" />
+      <circle cx="50" cy="50" r="1.4" fill="#0C0C0D" />
       <!-- Front orbital arc & satellite dot -->
       <g transform="rotate(-26 50 50)">
         <path
@@ -173,7 +173,7 @@
     background:
       radial-gradient(circle at 28% 24%, color-mix(in srgb, var(--fb-c1, #4E856B) 22%, transparent), transparent 65%),
       radial-gradient(circle at 76% 78%, color-mix(in srgb, var(--fb-c2, #74B093) 16%, transparent), transparent 65%),
-      #0B0D0C;
+      var(--mote-bg, #0C0C0D);
     color: var(--mote-text-secondary);
   }
   .mote-artwork-fallback.hero {

@@ -26,6 +26,8 @@ body {
   overflow: hidden;
   position: fixed;
   inset: 0;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: none;
   background: var(--mote-bg);
   color: var(--mote-text-primary);
   font-family: var(--mote-font);
@@ -97,9 +99,9 @@ textarea:focus-visible {
   transform: translateZ(0);
   will-change: transform;
   background:
-    radial-gradient(ellipse 68% 50% at 16% 12%, rgba(78, 133, 107, 0.09) 0%, transparent 72%),
-    radial-gradient(ellipse 62% 46% at 86% 24%, rgba(116, 176, 147, 0.06) 0%, transparent 74%),
-    radial-gradient(ellipse 74% 52% at 48% 84%, rgba(78, 133, 107, 0.07) 0%, transparent 74%);
+    radial-gradient(ellipse 68% 50% at 16% 12%, rgba(var(--mote-brand-rgb), 0.09) 0%, transparent 72%),
+    radial-gradient(ellipse 62% 46% at 86% 24%, rgba(var(--mote-accent-rgb), 0.06) 0%, transparent 74%),
+    radial-gradient(ellipse 74% 52% at 48% 84%, rgba(var(--mote-brand-rgb), 0.07) 0%, transparent 74%);
 }
 
 @media (min-width: 700px) {
@@ -206,7 +208,7 @@ textarea:focus-visible {
   border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 2px rgba(134, 199, 170, 0.08),
+    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
     0 4px 12px rgba(0, 0, 0, 0.28);
   color: var(--mote-text-primary);
 }
@@ -217,7 +219,7 @@ textarea:focus-visible {
 
 /* Liquid Glass Action Buttons */
 .primary-btn {
-  border: 1px solid rgba(134, 199, 170, 0.34);
+  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.34);
   border-radius: 999px;
   background:
     radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
@@ -317,9 +319,9 @@ textarea:focus-visible {
   border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
-    inset 0 -1px 2px rgba(134, 199, 170, 0.10),
+    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.10),
     0 18px 42px -6px rgba(0, 0, 0, 0.56);
-  overflow: hidden;
+  isolation: isolate;
   z-index: 40;
   box-sizing: border-box;
   contain: layout style;
@@ -376,6 +378,8 @@ textarea:focus-visible {
   width: 100%;
   height: 70px;
   padding: 12px 16px;
+  border-top-left-radius: var(--mote-radius-lg);
+  border-top-right-radius: var(--mote-radius-lg);
   border-bottom: 1px solid rgba(229, 235, 231, 0.08);
   display: flex;
   align-items: center;
@@ -463,6 +467,26 @@ textarea:focus-visible {
   min-width: 0;
 }
 
+.mini-label-inner {
+  display: block;
+  min-width: 0;
+}
+
+.mini-label-inner.animated {
+  animation: moteMiniTrackIn 180ms var(--mote-ease-standard) both;
+}
+
+@keyframes moteMiniTrackIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .mini-label strong,
 .mini-label small {
   display: block;
@@ -486,7 +510,7 @@ textarea:focus-visible {
 .mini-player .play-control {
   position: relative;
   z-index: 1;
-  border: 1px solid rgba(134, 199, 170, 0.38);
+  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.38);
   background:
     radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
     var(--mote-brand);
@@ -578,6 +602,18 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  animation: moteNoticeSlideUp 180ms var(--mote-ease-standard) both;
+}
+
+@keyframes moteNoticeSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
 }
 
 .player-error button {
@@ -592,6 +628,8 @@ textarea:focus-visible {
 .onboarding-overlay {
   position: fixed;
   inset: 0;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: none;
   background: var(--mote-bg);
   z-index: 9000;
   display: flex;
@@ -668,4 +706,20 @@ textarea:focus-visible {
   flex-direction: column;
   gap: 14px;
   width: 100%;
+}
+
+/* Static GPU-cached film grain overlay for hero/tile cards */
+.library-tile::after,
+.cobalt-feature-card::after,
+.search-hero-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background-image: url('/grain-tile.png');
+  background-repeat: repeat;
+  background-size: 128px 128px;
+  opacity: 0.78;
 }

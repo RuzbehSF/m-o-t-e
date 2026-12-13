@@ -4,7 +4,7 @@
   font-optical-sizing: auto;
   color-scheme: dark;
 
-  /* Official Quiet Sage + Mineral Liquid Glass Color Palette */
+  /* Official Mineral Liquid Glass Color Palette (Default: Quiet Sage) */
   --mote-bg: #0B0D0C;
   --mote-surface: #151917;
   --mote-surface-secondary: #1D2320;
@@ -13,14 +13,37 @@
   --mote-text-secondary: #7E8C84;
   --mote-text-disabled: #55625B;
   --mote-brand: #4E856B;
+  --mote-brand-rgb: 78, 133, 107;
   --mote-accent: #74B093;
+  --mote-accent-rgb: 116, 176, 147;
+  --mote-accent-bright-rgb: 134, 199, 170;
   --mote-btn-bg: #34614B;
+  --mote-btn-rgb: 52, 97, 75;
+  --mote-btn-top: #5D9B7E;
   --mote-btn-fg: #F3F5F3;
-  --mote-progress-grad: linear-gradient(90deg, #4E856B 0%, #74B093 100%);
-  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(134, 199, 170, 0.08), rgba(134, 199, 170, 0) 58%), linear-gradient(160deg, rgba(24, 30, 27, 0.90) 0%, rgba(13, 16, 15, 0.95) 100%);
+  --mote-hero-dark-1: #4E856B;
+  --mote-hero-dark-2: #284738;
+  --mote-hero-dark-3: #111A15;
+  --mote-hero-light-1: #DCE7E1;
+  --mote-hero-light-2: #C8DBD1;
+  --mote-hero-light-3: #BCCFC5;
+  --mote-tile-1-a: #4E856B;
+  --mote-tile-1-b: #2B4A3C;
+  --mote-tile-1-c: #111A15;
+  --mote-tile-2-a: #3A6478;
+  --mote-tile-2-b: #223F4D;
+  --mote-tile-2-c: #0F1A20;
+  --mote-tile-3-a: #9C6744;
+  --mote-tile-3-b: #5E3C26;
+  --mote-tile-3-c: #21150D;
+  --mote-tile-4-a: #7A516C;
+  --mote-tile-4-b: #4B3042;
+  --mote-tile-4-c: #1B1118;
+  --mote-progress-grad: linear-gradient(90deg, var(--mote-brand) 0%, var(--mote-accent) 100%);
+  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(var(--mote-accent-bright-rgb), 0.08), rgba(var(--mote-accent-bright-rgb), 0) 58%), linear-gradient(160deg, rgba(24, 30, 27, 0.90) 0%, rgba(13, 16, 15, 0.95) 100%);
   --mote-glass-pill: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 60%), rgba(229, 235, 231, 0.06);
   --mote-glass-border: rgba(229, 235, 231, 0.15);
-  --mote-glass-rim: rgba(134, 199, 170, 0.24);
+  --mote-glass-rim: rgba(var(--mote-accent-bright-rgb), 0.24);
   --mote-glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
 
   /* Layout & Glass Geometry */
@@ -70,14 +93,203 @@
   --mote-text-primary: #141816;
   --mote-text-secondary: #5E6B64;
   --mote-text-disabled: #8A968F;
-  --mote-brand: #4E856B;
   --mote-accent: #34614B;
-  --mote-btn-bg: #34614B;
-  --mote-btn-fg: #F3F5F3;
-  --mote-progress-grad: linear-gradient(90deg, #34614B 0%, #4E856B 100%);
+  --mote-accent-rgb: var(--mote-btn-rgb);
+  --mote-progress-grad: linear-gradient(90deg, var(--mote-btn-bg) 0%, var(--mote-brand) 100%);
   --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0) 58%), linear-gradient(160deg, rgba(243, 245, 243, 0.92) 0%, rgba(226, 233, 229, 0.86) 100%);
   --mote-glass-pill: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0) 60%), rgba(230, 235, 232, 0.72);
   --mote-glass-border: rgba(255, 255, 255, 0.94);
-  --mote-glass-rim: rgba(78, 133, 107, 0.22);
+  --mote-glass-rim: rgba(var(--mote-brand-rgb), 0.22);
   --mote-glass-shadow: 0 12px 30px rgba(20, 24, 22, 0.08);
+}
+
+/* Neutralize dark canvas & glass backing for non-green accent themes */
+:root[data-accent]:not([data-accent='sage']) {
+  --mote-bg: #0C0C0D;
+  --mote-surface: #151618;
+  --mote-surface-secondary: #1D1E21;
+  --mote-border: #25272B;
+  --mote-text-primary: #EAEAEA;
+  --mote-text-secondary: #8A8E93;
+  --mote-text-disabled: #5B5F64;
+  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(var(--mote-accent-bright-rgb), 0.08), rgba(var(--mote-accent-bright-rgb), 0) 58%), linear-gradient(160deg, rgba(22, 23, 26, 0.90) 0%, rgba(12, 12, 14, 0.95) 100%);
+}
+
+:root[data-theme='light'][data-accent]:not([data-accent='sage']) {
+  --mote-bg: #F4F4F5;
+  --mote-surface: #EAEBED;
+  --mote-surface-secondary: #DFE1E4;
+  --mote-border: #D4D7DB;
+  --mote-text-primary: #141517;
+  --mote-text-secondary: #5E6268;
+  --mote-text-disabled: #8B9097;
+  --mote-glass-bg: radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0) 58%), linear-gradient(160deg, rgba(244, 244, 245, 0.92) 0%, rgba(229, 231, 234, 0.86) 100%);
+}
+
+/* Curated Mineral Accent Palettes */
+:root[data-accent='cobalt'] {
+  --mote-brand: #4C72A4;
+  --mote-brand-rgb: 76, 114, 164;
+  --mote-accent: #82A8DA;
+  --mote-accent-rgb: 130, 168, 218;
+  --mote-accent-bright-rgb: 148, 184, 232;
+  --mote-btn-bg: #34527A;
+  --mote-btn-rgb: 52, 82, 122;
+  --mote-btn-top: #5B83B8;
+  --mote-hero-dark-1: #4C72A4;
+  --mote-hero-dark-2: #273D5C;
+  --mote-hero-dark-3: #101620;
+  --mote-hero-light-1: #DDE5F0;
+  --mote-hero-light-2: #C9D6E8;
+  --mote-hero-light-3: #BBCBDD;
+  --mote-tile-1-a: #4C72A4;
+  --mote-tile-1-b: #2B4568;
+  --mote-tile-1-c: #101824;
+  --mote-tile-2-a: #3A7876;
+  --mote-tile-2-b: #224B4A;
+  --mote-tile-2-c: #0F1E1E;
+  --mote-tile-3-a: #9E7342;
+  --mote-tile-3-b: #614424;
+  --mote-tile-3-c: #21170B;
+  --mote-tile-4-a: #7A526D;
+  --mote-tile-4-b: #4B3143;
+  --mote-tile-4-c: #1B1118;
+}
+:root[data-theme='light'][data-accent='cobalt'] {
+  --mote-accent: #34527A;
+}
+
+:root[data-accent='amber'] {
+  --mote-brand: #AD6747;
+  --mote-brand-rgb: 173, 103, 71;
+  --mote-accent: #DB9674;
+  --mote-accent-rgb: 219, 150, 116;
+  --mote-accent-bright-rgb: 231, 171, 140;
+  --mote-btn-bg: #82472C;
+  --mote-btn-rgb: 130, 71, 44;
+  --mote-btn-top: #BC7756;
+  --mote-hero-dark-1: #AD6747;
+  --mote-hero-dark-2: #5E3422;
+  --mote-hero-dark-3: #1A120E;
+  --mote-hero-light-1: #EFE2DC;
+  --mote-hero-light-2: #E4CEC4;
+  --mote-hero-light-3: #D8BEB2;
+  --mote-tile-1-a: #AD6747;
+  --mote-tile-1-b: #643925;
+  --mote-tile-1-c: #22130C;
+  --mote-tile-2-a: #487D64;
+  --mote-tile-2-b: #294A3B;
+  --mote-tile-2-c: #101C16;
+  --mote-tile-3-a: #445E8C;
+  --mote-tile-3-b: #283A5A;
+  --mote-tile-3-c: #101624;
+  --mote-tile-4-a: #82516B;
+  --mote-tile-4-b: #4D2E3F;
+  --mote-tile-4-c: #1B1016;
+}
+:root[data-theme='light'][data-accent='amber'] {
+  --mote-accent: #82472C;
+}
+
+:root[data-accent='fig'] {
+  --mote-brand: #875A75;
+  --mote-brand-rgb: 135, 90, 117;
+  --mote-accent: #BC8EA9;
+  --mote-accent-rgb: 188, 142, 169;
+  --mote-accent-bright-rgb: 204, 162, 187;
+  --mote-btn-bg: #643E55;
+  --mote-btn-rgb: 100, 62, 85;
+  --mote-btn-top: #9A6B88;
+  --mote-hero-dark-1: #875A75;
+  --mote-hero-dark-2: #492E3F;
+  --mote-hero-dark-3: #181016;
+  --mote-hero-light-1: #EDE1E8;
+  --mote-hero-light-2: #DFCCD8;
+  --mote-hero-light-3: #D3BCCA;
+  --mote-tile-1-a: #875A75;
+  --mote-tile-1-b: #4E3243;
+  --mote-tile-1-c: #1B1017;
+  --mote-tile-2-a: #3B7980;
+  --mote-tile-2-b: #224B50;
+  --mote-tile-2-c: #0F1E20;
+  --mote-tile-3-a: #9C6B49;
+  --mote-tile-3-b: #5E3E29;
+  --mote-tile-3-c: #21150E;
+  --mote-tile-4-a: #4A6294;
+  --mote-tile-4-b: #2B3B5E;
+  --mote-tile-4-c: #101624;
+}
+:root[data-theme='light'][data-accent='fig'] {
+  --mote-accent: #643E55;
+}
+
+:root[data-accent='teal'] {
+  --mote-brand: #3D7F87;
+  --mote-brand-rgb: 61, 127, 135;
+  --mote-accent: #6DB7BF;
+  --mote-accent-rgb: 109, 183, 191;
+  --mote-accent-bright-rgb: 132, 202, 209;
+  --mote-btn-bg: #275D63;
+  --mote-btn-rgb: 39, 93, 99;
+  --mote-btn-top: #4B9098;
+  --mote-hero-dark-1: #3D7F87;
+  --mote-hero-dark-2: #1F474C;
+  --mote-hero-dark-3: #0E1718;
+  --mote-hero-light-1: #DBE8EA;
+  --mote-hero-light-2: #C6DCDF;
+  --mote-hero-light-3: #B8D1D5;
+  --mote-tile-1-a: #3D7F87;
+  --mote-tile-1-b: #224B50;
+  --mote-tile-1-c: #0E1D20;
+  --mote-tile-2-a: #496796;
+  --mote-tile-2-b: #2A3E5E;
+  --mote-tile-2-c: #101724;
+  --mote-tile-3-a: #9E6947;
+  --mote-tile-3-b: #5F3D28;
+  --mote-tile-3-c: #21150E;
+  --mote-tile-4-a: #7D526F;
+  --mote-tile-4-b: #4A3041;
+  --mote-tile-4-c: #1A1017;
+}
+:root[data-theme='light'][data-accent='teal'] {
+  --mote-accent: #275D63;
+}
+
+:root[data-accent='titanium'] {
+  --mote-brand: #68706C;
+  --mote-brand-rgb: 104, 112, 108;
+  --mote-accent: #C8D0CC;
+  --mote-accent-rgb: 200, 208, 204;
+  --mote-accent-bright-rgb: 220, 228, 223;
+  --mote-btn-bg: #3A403D;
+  --mote-btn-rgb: 58, 64, 61;
+  --mote-btn-top: #5A625E;
+  --mote-hero-dark-1: #58605C;
+  --mote-hero-dark-2: #2E3330;
+  --mote-hero-dark-3: #121413;
+  --mote-hero-light-1: #E4E7E5;
+  --mote-hero-light-2: #D4D9D6;
+  --mote-hero-light-3: #C6CCC9;
+  --mote-tile-1-a: #4E5250;
+  --mote-tile-1-b: #2C2F2E;
+  --mote-tile-1-c: #121313;
+  --mote-tile-2-a: #626A70;
+  --mote-tile-2-b: #394045;
+  --mote-tile-2-c: #16191C;
+  --mote-tile-3-a: #6E665E;
+  --mote-tile-3-b: #413C36;
+  --mote-tile-3-c: #191714;
+  --mote-tile-4-a: #5B5D63;
+  --mote-tile-4-b: #35373B;
+  --mote-tile-4-c: #151618;
+}
+:root[data-theme='light'][data-accent='titanium'] {
+  --mote-brand: #5A625E;
+  --mote-brand-rgb: 90, 98, 94;
+  --mote-accent: #2B302E;
+  --mote-accent-rgb: 43, 48, 46;
+  --mote-accent-bright-rgb: 143, 152, 147;
+  --mote-btn-bg: #2B302E;
+  --mote-btn-rgb: 43, 48, 46;
+  --mote-btn-top: #48504C;
 }
