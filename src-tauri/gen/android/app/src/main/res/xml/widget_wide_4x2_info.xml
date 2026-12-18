@@ -5,7 +5,7 @@
     android:minHeight="140dp"
     android:description="@string/widget_wide_description"
     android:previewLayout="@layout/widget_wide_4x2"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@drawable/widget_wide_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"

@@ -105,8 +105,12 @@ class PlaybackStore {
   private artSwipeStartX = 0;
   private artSwipeStartY = 0;
   private artSwiping = false;
+  private artFrameWidth = 340;
+  private artSwipeCommitTimer: number | null = null;
+  private artSwipeDragged = false;
   artDragging = $state(false);
   artDragX = $state(0);
+  artDragWidth = $state(340);
   pendingSlideDir: 'next' | 'prev' | null = null;
   private pendingSlideAt = 0;
   artTransition = $state<'next' | 'prev' | 'fade' | 'none'>('none');
@@ -244,7 +248,15 @@ class PlaybackStore {
         this.artworkCrossfadeTimer = null;
       }
       if (resolvedKey && resolvedKey !== this.playerArtworkResolvedKey) {
-        if (this.pendingSlideDir && performance.now() - this.pendingSlideAt < 1500) {
+        if (this.artSwipeDragged) {
+          this.artTransition = 'none';
+          this.artDragX = 0;
+          this.artSwipeDragged = false;
+          if (this.artSwipeCommitTimer !== null) {
+            window.clearTimeout(this.artSwipeCommitTimer);
+            this.artSwipeCommitTimer = null;
+          }
+        } else if (this.pendingSlideDir && performance.now() - this.pendingSlideAt < 1500) {
           this.artTransition = this.pendingSlideDir;
         } else {
           this.artTransition = 'fade';
@@ -306,8 +318,15 @@ class PlaybackStore {
 
   onArtPointerDown = (e: PointerEvent) => {
     if (!this.playback?.hasTrack || !e.isPrimary) return;
+    if (this.artSwipeCommitTimer !== null) {
+      window.clearTimeout(this.artSwipeCommitTimer);
+      this.artSwipeCommitTimer = null;
+    }
+    this.artSwipeDragged = false;
     this.artSwipeStartX = e.clientX;
     this.artSwipeStartY = e.clientY;
+    this.artFrameWidth = Math.max(200, this.nowPlayingArtEl?.getBoundingClientRect().width || 340);
+    this.artDragWidth = this.artFrameWidth;
     this.artSwiping = true;
     this.artDragging = false;
     this.artDragX = 0;
@@ -327,7 +346,8 @@ class PlaybackStore {
       try { this.nowPlayingArtEl?.setPointerCapture(e.pointerId); } catch {}
     }
     if (!theme.motionReduced) {
-      this.artDragX = Math.max(-96, Math.min(96, dx * 0.65));
+      const maxDrag = this.artFrameWidth + 24;
+      this.artDragX = Math.max(-maxDrag, Math.min(maxDrag, dx));
     }
   };
 
@@ -354,20 +374,41 @@ class PlaybackStore {
       return;
     }
     this.artLastTapAt = 0;
-    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) {
+    const commitThreshold = this.artFrameWidth * 0.48;
+    if (Math.abs(dx) < commitThreshold || Math.abs(dx) <= Math.abs(dy) * 1.15) {
       this.artDragX = 0;
       return;
     }
     const rtl = typeof document !== 'undefined' && getComputedStyle(document.documentElement).direction === 'rtl';
     const goNext = rtl ? dx > 0 : dx < 0;
-    this.artDragX = 0;
-    void this.skipTrack(goNext);
+    const slotDistance = this.artFrameWidth + 14;
+    if (theme.motionReduced) {
+      this.artDragX = 0;
+      void this.skipTrack(goNext);
+      return;
+    }
+    this.artSwipeDragged = true;
+    this.artDragX = dx < 0 ? -slotDistance : slotDistance;
+    this.artSwipeCommitTimer = window.setTimeout(() => {
+      this.artSwipeCommitTimer = null;
+      void this.skipTrack(goNext).finally(() => {
+        if (this.artSwipeDragged) {
+          this.artSwipeDragged = false;
+          this.artDragX = 0;
+        }
+      });
+    }, 190);
   };
 
   onArtPointerCancel = (e?: PointerEvent) => {
     if (e && this.nowPlayingArtEl?.hasPointerCapture(e.pointerId)) {
       try { this.nowPlayingArtEl.releasePointerCapture(e.pointerId); } catch {}
     }
+    if (this.artSwipeCommitTimer !== null) {
+      window.clearTimeout(this.artSwipeCommitTimer);
+      this.artSwipeCommitTimer = null;
+    }
+    this.artSwipeDragged = false;
     this.artSwiping = false;
     this.artDragging = false;
     this.artDragX = 0;

@@ -354,9 +354,9 @@
   overflow: hidden;
   width: 100%;
   margin-top: 12px;
-  padding: 20px;
-  border-radius: var(--mote-radius-xl);
-  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.24);
+  padding: 20px 22px;
+  border-radius: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   background: radial-gradient(
     ellipse 85% 95% at 32% 45%,
     var(--mote-hero-dark-1) 0%,
@@ -364,9 +364,9 @@
     var(--mote-hero-dark-3) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(229, 235, 231, 0.22),
-    inset 0 0 28px rgba(var(--mote-accent-bright-rgb), 0.08),
-    0 10px 26px rgba(0, 0, 0, 0.32);
+    inset 0 1px 16px rgba(255, 255, 255, 0.10),
+    inset 0 -14px 26px rgba(0, 0, 0, 0.16),
+    0 10px 26px rgba(0, 0, 0, 0.28);
   color: #E5EBE7;
   display: flex;
   flex-direction: column;
@@ -432,13 +432,13 @@
 /* Entry Points Frosted Glass Panel (Home Quick Actions) */
 .entry-points-panel {
   margin-top: 10px;
-  padding: 12px;
-  border-radius: var(--mote-radius-xl);
+  padding: 14px 12px 12px;
+  border-radius: 34px;
   background: var(--mote-glass-bg);
-  border: 1px solid var(--mote-glass-border);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
-    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
+    inset 0 1px 14px rgba(255, 255, 255, 0.08),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.14),
     var(--mote-glass-shadow);
 }
 
@@ -476,12 +476,18 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  min-height: 102px;
-  padding: 14px 13px;
+  min-height: 104px;
+  padding: 16px 15px;
   border-radius: 26px;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border: 0;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M100.0 50.0L99.9 66.5L99.5 73.0L99.0 77.7L98.2 81.6L97.1 84.9L95.8 87.8L94.2 90.3L92.4 92.4L90.3 94.2L87.8 95.8L84.9 97.1L81.6 98.2L77.7 99.0L73.0 99.5L66.5 99.9L50.0 100.0L33.5 99.9L27.0 99.5L22.3 99.0L18.4 98.2L15.1 97.1L12.2 95.8L9.7 94.2L7.6 92.4L5.8 90.3L4.2 87.8L2.9 84.9L1.8 81.6L1.0 77.7L0.5 73.0L0.1 66.5L0.0 50.0L0.1 33.5L0.5 27.0L1.0 22.3L1.8 18.4L2.9 15.1L4.2 12.2L5.8 9.7L7.6 7.6L9.7 5.8L12.2 4.2L15.1 2.9L18.4 1.8L22.3 1.0L27.0 0.5L33.5 0.1L50.0 0.0L66.5 0.1L73.0 0.5L77.7 1.0L81.6 1.8L84.9 2.9L87.8 4.2L90.3 5.8L92.4 7.6L94.2 9.7L95.8 12.2L97.1 15.1L98.2 18.4L99.0 22.3L99.5 27.0L99.9 33.5Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M100.0 50.0L99.9 66.5L99.5 73.0L99.0 77.7L98.2 81.6L97.1 84.9L95.8 87.8L94.2 90.3L92.4 92.4L90.3 94.2L87.8 95.8L84.9 97.1L81.6 98.2L77.7 99.0L73.0 99.5L66.5 99.9L50.0 100.0L33.5 99.9L27.0 99.5L22.3 99.0L18.4 98.2L15.1 97.1L12.2 95.8L9.7 94.2L7.6 92.4L5.8 90.3L4.2 87.8L2.9 84.9L1.8 81.6L1.0 77.7L0.5 73.0L0.1 66.5L0.0 50.0L0.1 33.5L0.5 27.0L1.0 22.3L1.8 18.4L2.9 15.1L4.2 12.2L5.8 9.7L7.6 7.6L9.7 5.8L12.2 4.2L15.1 2.9L18.4 1.8L22.3 1.0L27.0 0.5L33.5 0.1L50.0 0.0L66.5 0.1L73.0 0.5L77.7 1.0L81.6 1.8L84.9 2.9L87.8 4.2L90.3 5.8L92.4 7.6L94.2 9.7L95.8 12.2L97.1 15.1L98.2 18.4L99.0 22.3L99.5 27.0L99.9 33.5Z'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  box-shadow: inset 0 1px 10px rgba(255, 255, 255, 0.10);
   color: var(--mote-text-primary);
   text-align: left;
   cursor: pointer;

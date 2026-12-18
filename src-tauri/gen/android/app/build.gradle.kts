@@ -47,8 +47,8 @@ android {
         applicationId = "app.mote.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1000000").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0.0")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1002000").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.2.0")
     }
     if (releaseSigningConfigured) {
         signingConfigs {

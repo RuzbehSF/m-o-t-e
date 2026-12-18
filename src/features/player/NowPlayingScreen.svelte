@@ -11,6 +11,8 @@
     SlidersHorizontal,
   } from 'phosphor-svelte';
   import { formatTime } from '../../lib/audio';
+  import { nativeAudioAvailable } from '../../lib/audio';
+  import Artwork from '../../lib/Artwork.svelte';
   import BrandArtworkFallback from '../../lib/BrandArtworkFallback.svelte';
   import DotMatrixText from '../../lib/DotMatrixText.svelte';
   import PlayPauseIcon from '../../lib/PlayPauseIcon.svelte';
@@ -27,6 +29,13 @@
   {@const p = player.playback}
   {@const metaKey = `${p.trackId ?? ''}-${p.artworkKey ?? ''}-${player.displayTrackTitle}`}
   {@const artKey = player.playerArtworkResolvedKey || p.artworkKey || String(p.trackId ?? '')}
+  {@const list = !nativeAudioAvailable && player.previewQueue.length > 1 ? player.previewQueue : library.songs}
+  {@const activeId = player.activeTrackId ?? p.trackId}
+  {@const curIdx = activeId != null ? list.findIndex((t) => t.id === activeId) : -1}
+  {@const hasPeek = list.length > 1}
+  {@const prevTrack = hasPeek ? list[(curIdx >= 0 ? curIdx - 1 + list.length : list.length - 1) % list.length] : null}
+  {@const nextTrack = hasPeek ? list[(curIdx >= 0 ? curIdx + 1 : 0) % list.length] : null}
+  {@const dragRatio = Math.max(-1, Math.min(1, player.artDragX / Math.max(1, player.artDragWidth)))}
   <div
     class="now-playing-screen"
     class:opening={nav.nowPlayingOpening}
@@ -97,53 +106,85 @@
     </header>
 
     <section class="player-stage" aria-label="Playback controls">
-      <div
-        class="player-art-frame"
-        class:idle={!player.playerArtwork}
-        class:dragging={player.artDragging}
-        role="region"
-        aria-label="Current track artwork"
-        bind:this={player.nowPlayingArtEl}
-        style:transform={player.artDragX !== 0
-          ? `translateX(${player.artDragX}px) scale(${(1 - Math.abs(player.artDragX) / 900).toFixed(4)})`
-          : undefined}
-        style:opacity={player.artDragX !== 0 ? Math.max(0.58, 1 - Math.abs(player.artDragX) / 220) : undefined}
-        onpointerdown={player.onArtPointerDown}
-        onpointermove={player.onArtPointerMove}
-        onpointerup={player.onArtPointerUp}
-        onpointercancel={player.onArtPointerCancel}
-      >
+      <div class="player-art-carousel" class:dragging={player.artDragging}>
+        {#if prevTrack}
+          <div
+            class="art-peek art-peek-prev"
+            aria-hidden="true"
+            style:transform={`translate3d(${player.artDragX.toFixed(1)}px, 0, 0) scale(${(0.9 + Math.max(0, dragRatio) * 0.1 - Math.max(0, -dragRatio) * 0.06).toFixed(4)})`}
+            style:opacity={(0.42 + Math.max(0, dragRatio) * 0.58 - Math.max(0, -dragRatio) * 0.28).toFixed(3)}
+          >
+            <Artwork
+              id={prevTrack.id}
+              previewSrc={prevTrack.previewArtwork ?? null}
+              className="player-art-image"
+              iconSize={34}
+            />
+          </div>
+        {/if}
         {#key artKey}
           <div
-            class="player-art-stage"
+            class="player-art-frame"
+            class:idle={!player.playerArtwork}
+            class:dragging={player.artDragging}
             class:track-glide-next={!theme.motionReduced && player.artTransition === 'next'}
             class:track-glide-prev={!theme.motionReduced && player.artTransition === 'prev'}
-            class:artwork-crossfade-in={!theme.motionReduced && player.artTransition === 'fade'}
+            role="region"
+            aria-label="Current track artwork"
+            bind:this={player.nowPlayingArtEl}
+            style:transform={player.artDragX !== 0
+              ? `translate3d(${player.artDragX.toFixed(1)}px, 0, 0) scale(${(1 - Math.abs(dragRatio) * 0.09).toFixed(4)})`
+              : undefined}
+            style:opacity={player.artDragX !== 0 ? (1 - Math.abs(dragRatio) * 0.34).toFixed(3) : undefined}
+            onpointerdown={player.onArtPointerDown}
+            onpointermove={player.onArtPointerMove}
+            onpointerup={player.onArtPointerUp}
+            onpointercancel={player.onArtPointerCancel}
           >
-            {#if player.playerArtwork}
-              {#if player.previousPlayerArtwork && player.artTransition === 'fade'}
-                <img class="player-art-crossfade-prev" src={player.previousPlayerArtwork} alt="" />
+            <div
+              class="player-art-stage"
+              class:artwork-crossfade-in={!theme.motionReduced && player.artTransition === 'fade'}
+            >
+              {#if player.playerArtwork}
+                {#if player.previousPlayerArtwork && player.artTransition === 'fade'}
+                  <img class="player-art-crossfade-prev" src={player.previousPlayerArtwork} alt="" />
+                {/if}
+                <img
+                  class="player-art-image art-image"
+                  src={player.playerArtwork}
+                  alt={player.displayTrackTitle}
+                />
+              {:else}
+                <BrandArtworkFallback
+                  variant="hero"
+                  seed={p.trackId ?? p.artworkKey ?? 'mote'}
+                  playing={p.playing}
+                  active={nav.nowPlayingOpen && !theme.documentHidden}
+                  motionReduced={theme.motionReduced}
+                />
               {/if}
-              <img
-                class="player-art-image art-image"
-                src={player.playerArtwork}
-                alt={player.displayTrackTitle}
-              />
-            {:else}
-              <BrandArtworkFallback
-                variant="hero"
-                seed={p.trackId ?? p.artworkKey ?? 'mote'}
-                playing={p.playing}
-                active={nav.nowPlayingOpen && !theme.documentHidden}
-                motionReduced={theme.motionReduced}
-              />
+            </div>
+            {#if player.coverLikeBurst}
+              <span class="cover-like-burst" aria-hidden="true">
+                <Heart size={36} weight={player.coverLikeBurst === 'like' ? 'fill' : 'regular'} />
+              </span>
             {/if}
           </div>
         {/key}
-        {#if player.coverLikeBurst}
-          <span class="cover-like-burst" aria-hidden="true">
-            <Heart size={36} weight={player.coverLikeBurst === 'like' ? 'fill' : 'regular'} />
-          </span>
+        {#if nextTrack}
+          <div
+            class="art-peek art-peek-next"
+            aria-hidden="true"
+            style:transform={`translate3d(${player.artDragX.toFixed(1)}px, 0, 0) scale(${(0.9 + Math.max(0, -dragRatio) * 0.1 - Math.max(0, dragRatio) * 0.06).toFixed(4)})`}
+            style:opacity={(0.42 + Math.max(0, -dragRatio) * 0.58 - Math.max(0, dragRatio) * 0.28).toFixed(3)}
+          >
+            <Artwork
+              id={nextTrack.id}
+              previewSrc={nextTrack.previewArtwork ?? null}
+              className="player-art-image"
+              iconSize={34}
+            />
+          </div>
         {/if}
       </div>
 

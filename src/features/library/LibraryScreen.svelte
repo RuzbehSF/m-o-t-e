@@ -106,11 +106,6 @@
               onShare={library.shareSong}
               onDelete={(s) => dialogs.deleteTargetTrack = s}
             />
-            {#if library.moreSongs && library.songSortChoice !== 'played'}
-              <button type="button" class="secondary-btn load-more" disabled={library.libraryBusy} onclick={() => library.loadSongs(true)}>
-                load more songs
-              </button>
-            {/if}
           {:else if library.libraryInitialized}
             <div class="center-empty">
               <h2>{library.songsFilterFavorites ? 'no favorites yet' : 'no music found'}</h2>
@@ -173,11 +168,6 @@
                 </button>
               {/each}
             </div>
-            {#if library.moreAlbums}
-              <button type="button" class="secondary-btn load-more" onclick={library.loadMoreAlbums}>
-                load more albums
-              </button>
-            {/if}
           {:else}
             <div class="center-empty">
               <h2>no music found</h2>
@@ -197,11 +187,6 @@
               onLongPress={(artist) => selection.enterSelection('artists', artist.name)}
               onSelect={(artist) => selection.selectionKind === 'artists' ? selection.toggleSelection('artists', artist.name) : library.openArtist(artist)}
             />
-            {#if library.moreArtists}
-              <button type="button" class="secondary-btn load-more" onclick={library.loadMoreArtists}>
-                load more artists
-              </button>
-            {/if}
           {:else}
             <div class="center-empty">
               <h2>no music found</h2>

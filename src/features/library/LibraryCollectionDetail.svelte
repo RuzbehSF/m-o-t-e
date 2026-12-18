@@ -61,11 +61,6 @@
       />
     {/each}
   </div>
-  {#if library.moreCollectionTracks}
-    <button type="button" class="secondary-btn load-more" disabled={library.collectionBusy} onclick={library.loadMoreCollectionTracks}>
-      load more tracks
-    </button>
-  {/if}
 
 {:else if library.selectedArtist}
   {@const artist = library.selectedArtist}

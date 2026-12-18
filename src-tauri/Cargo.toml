@@ -1,6 +1,6 @@
 [package]
 name = "mote"
-version = "1.0.0"
+version = "1.2.0"
 description = "MOTE — Sound, without noise."
 authors = ["MOTE"]
 edition = "2021"

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.IntentSender
 import android.os.Bundle
 import android.os.Looper
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
@@ -22,6 +23,11 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        moveTaskToBack(true)
+      }
+    })
   }
 
   fun launchIntentSenderForResult(intentSender: IntentSender, onComplete: (Boolean) -> Unit) {

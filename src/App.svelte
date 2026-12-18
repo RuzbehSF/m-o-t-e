@@ -3,7 +3,7 @@
   import { X } from 'phosphor-svelte';
   import { nativeAudioAvailable } from './lib/audio';
   import { registerAndroidBack } from './lib/android-back';
-  import { getAlbums, syncFolderGrants, syncPlaybackHistory } from './lib/library';
+  import { syncFolderGrants, syncPlaybackHistory } from './lib/library';
   import BottomNavigation from './lib/BottomNavigation.svelte';
   import MiniPlayer from './lib/MiniPlayer.svelte';
   import WelcomeDialog from './lib/WelcomeDialog.svelte';
@@ -49,7 +49,7 @@
       secondaryStartupDone = true;
       void library.loadStats();
       void library.refreshPlaylists().catch(() => {});
-      void getAlbums().then(res => { library.albums = res; library.moreAlbums = res.length === 100; }).catch(() => {});
+      void library.loadAllAlbums().catch(() => {});
       void syncPlaybackHistory().catch(() => {});
     };
 

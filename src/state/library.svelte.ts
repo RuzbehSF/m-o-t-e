@@ -170,16 +170,23 @@ class LibraryStore {
     return this.songs.reduce((sum, s) => sum + (s.durationMs || 0), 0);
   });
 
-  loadSongs = async (append = false) => {
+  loadSongs = async () => {
     if (!nativeAudioAvailable || this.libraryBusy) return;
     this.libraryBusy = true;
     const revision = this.favoriteRevision;
     try {
-      const page = await getLibraryTracks(append ? this.songs.length : 0, this.songsFilterFavorites, this.sort);
-      if (revision !== this.favoriteRevision) return;
-      this.songs = append ? [...this.songs, ...page] : page;
-      this.moreSongs = page.length === 100;
-      if (!append && nav.tab === 'Library' && nav.libraryCategory === 'Songs') {
+      const all: LibraryTrack[] = [];
+      let offset = 0;
+      while (all.length < 10_000) {
+        const page = await getLibraryTracks(offset, this.songsFilterFavorites, this.sort);
+        if (revision !== this.favoriteRevision) return;
+        all.push(...page);
+        if (page.length < 100) break;
+        offset += page.length;
+      }
+      this.songs = all;
+      this.moreSongs = false;
+      if (nav.tab === 'Library' && nav.libraryCategory === 'Songs') {
         nav.contentElement?.scrollTo({ top: 0, behavior: 'auto' });
       }
       if (this.songs.length > 0 && !this.initialScanDone) {
@@ -279,10 +286,17 @@ class LibraryStore {
     this.moreCollectionTracks = false;
     nav.contentElement?.scrollTo({ top: 0, behavior: 'auto' });
     try {
-      const page = await getAlbumTracks(album.title, album.artist ?? null);
-      if (rev !== this.collectionDetailRevision) return;
-      this.collectionTracks = page;
-      this.moreCollectionTracks = page.length === 200;
+      const all: LibraryTrack[] = [];
+      let offset = 0;
+      while (all.length < 10_000) {
+        const page = await getAlbumTracks(album.title, album.artist ?? null, offset);
+        if (rev !== this.collectionDetailRevision) return;
+        all.push(...page);
+        if (page.length < 200) break;
+        offset += page.length;
+      }
+      this.collectionTracks = all;
+      this.moreCollectionTracks = false;
     } catch (error) {
       if (rev === this.collectionDetailRevision) this.libraryMessage = String(error);
     } finally {
@@ -301,10 +315,17 @@ class LibraryStore {
     this.moreCollectionTracks = false;
     nav.contentElement?.scrollTo({ top: 0, behavior: 'auto' });
     try {
-      const page = await getArtistTracks(artist.name);
-      if (rev !== this.collectionDetailRevision) return;
-      this.collectionTracks = page;
-      this.moreCollectionTracks = page.length === 200;
+      const all: LibraryTrack[] = [];
+      let offset = 0;
+      while (all.length < 10_000) {
+        const page = await getArtistTracks(artist.name, offset);
+        if (rev !== this.collectionDetailRevision) return;
+        all.push(...page);
+        if (page.length < 200) break;
+        offset += page.length;
+      }
+      this.collectionTracks = all;
+      this.moreCollectionTracks = false;
     } catch (error) {
       if (rev === this.collectionDetailRevision) this.libraryMessage = String(error);
     } finally {
@@ -666,16 +687,40 @@ class LibraryStore {
     await this.shareTrackId(song.id);
   };
 
+  loadAllAlbums = async () => {
+    if (!nativeAudioAvailable) return;
+    const all: LibraryAlbum[] = [];
+    let offset = 0;
+    while (all.length < 10_000) {
+      const page = await getAlbums(offset);
+      all.push(...page);
+      if (page.length < 100) break;
+      offset += page.length;
+    }
+    this.albums = all;
+    this.moreAlbums = false;
+  };
+
+  loadAllArtists = async () => {
+    if (!nativeAudioAvailable) return;
+    const all: LibraryArtist[] = [];
+    let offset = 0;
+    while (all.length < 10_000) {
+      const page = await getArtists(offset);
+      all.push(...page);
+      if (page.length < 100) break;
+      offset += page.length;
+    }
+    this.artists = all;
+    this.moreArtists = false;
+  };
+
   loadMoreAlbums = async () => {
-    const next = await getAlbums(this.albums.length);
-    this.albums = [...this.albums, ...next];
-    this.moreAlbums = next.length === 100;
+    await this.loadAllAlbums();
   };
 
   loadMoreArtists = async () => {
-    const next = await getArtists(this.artists.length);
-    this.artists = [...this.artists, ...next];
-    this.moreArtists = next.length === 100;
+    await this.loadAllArtists();
   };
 
   setSongSort = (choice: SongSortChoice) => {

@@ -129,7 +129,7 @@
   <div class="about">
     <MoteLogo size={28} showWordmark wordmarkSize={15} wordmarkBelow />
     <p>sound, without noise.</p>
-    <span>version 1.0.0</span>
+    <span>version 1.2.0</span>
   </div>
 
 {:else if nav.settingsPage === 'playback'}

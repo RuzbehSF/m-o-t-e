@@ -45,12 +45,10 @@
     <span class="library-tile-bg-icon" aria-hidden="true">
       <MusicNote size={108} weight="regular" />
     </span>
-    <span class="library-tile-head">
-      <span>Songs</span>
-    </span>
+    <span class="library-tile-head">Songs</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={28} color="#FFFFFF" unit="°" />
+        <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={32} color="#FFFFFF" unit="°" />
       </div>
       <span class="library-tile-sub">All tracks indexed</span>
     </div>
@@ -59,12 +57,10 @@
     <span class="library-tile-bg-icon" aria-hidden="true">
       <VinylRecord size={108} weight="regular" />
     </span>
-    <span class="library-tile-head">
-      <span>Albums</span>
-    </span>
+    <span class="library-tile-head">Albums</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.derivedAlbumCount} height={28} color="#FFFFFF" unit="°" />
+        <DotMatrixText value={library.derivedAlbumCount} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Full releases</span>
     </div>
@@ -73,12 +69,10 @@
     <span class="library-tile-bg-icon" aria-hidden="true">
       <User size={108} weight="regular" />
     </span>
-    <span class="library-tile-head">
-      <span>Artists</span>
-    </span>
+    <span class="library-tile-head">Artists</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.derivedArtistCount} height={28} color="#FFFFFF" unit="°" />
+        <DotMatrixText value={library.derivedArtistCount} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Performers</span>
     </div>
@@ -87,12 +81,10 @@
     <span class="library-tile-bg-icon" aria-hidden="true">
       <PlaylistIcon size={108} weight="regular" />
     </span>
-    <span class="library-tile-head">
-      <span>Playlists</span>
-    </span>
+    <span class="library-tile-head">Playlists</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.playlists.length} height={28} color="#FFFFFF" unit="°" />
+        <DotMatrixText value={library.playlists.length} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Custom mixes</span>
     </div>

@@ -74,7 +74,7 @@ float Hval(vec2 p,float dp,float dd,float fd){
  float wv=wm>0.?waves(p)*wm:0.;
  return lens(dp,uPill.w*.36)*2.4+lens(fd,9.)*2.2+lens(dd,11.)*7.5+wv;
 }
-float caus(vec2 p,float t){vec2 q=p;float c=0.;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.1+t),cos(q.x*1.3-t*.7))*.6;c+=1./(1.+16.*abs(sin(q.x)*sin(q.y)));}return c/3.;}
+float caus(vec2 p,float t){vec2 q=p;float c=0.;for(int i=0;i<2;i++){q+=vec2(sin(q.y*1.1+t),cos(q.x*1.3-t*.7))*.6;c+=1./(1.+16.*abs(sin(q.x)*sin(q.y)));}return c*.5;}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr/uS;
  float dp=pillD(p);
@@ -103,7 +103,7 @@ void main(){
  wc=mix(wc,vec3(.95,.97,.96),fm*(1.-smoothstep(0.,2.5,-fd))*.62);
  float wa=fm*(.80+.08*uDark);
  vec3 c=wc*wa;float a=wa;
- float sh=inBox?smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.18+.1*uDark):0.;
+ float sh=(inBox&&dm<.99)?smoothstep(9.,-9.,dropD(p-vec2(0.,5.)))*(1.-dm)*pm*(.18+.1*uDark):0.;
  c=vec3(.02,.04,.03)*sh+c*(1.-sh);a=sh+a*(1.-sh);
  float pa=clamp(pm*(fres*.45+spec*.85+spec2),0.,1.);
  c=mix(vec3(1.),irid,.22*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
@@ -209,7 +209,7 @@ void main(){
   let glMode = $state<'on' | 'off'>('off');
   let mounted = false;
   let glInitTimer: ReturnType<typeof setTimeout> | null = null;
-  let notifyRaf = 0;
+  let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 
   const blobsBuf = new Float32Array(24);
   const ripsBuf = new Float32Array(16);
@@ -283,7 +283,7 @@ void main(){
     if (s.glc) {
       const { gl: c, u } = s.glc;
       const S = G.S;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       if (lastViewportW !== c.drawingBufferWidth || lastViewportH !== c.drawingBufferHeight) {
         lastViewportW = c.drawingBufferWidth;
         lastViewportH = c.drawingBufferHeight;
@@ -421,9 +421,9 @@ void main(){
       bodies.forEach((B, i) => {
         const lead = i === s.lead;
         const T = lead ? hT : dragging ? home + (hT - home) * 0.06 : home;
-        const k = lead ? 260 : dragging ? 150 : 72;
-        const c = lead ? 28 : 13;
-        const f = !lead && now < s.lagUntil ? 0.06 : 1;
+        const k = lead ? 320 : dragging ? 180 : 110;
+        const c = lead ? 26 : 15;
+        const f = !lead && now < s.lagUntil ? 0.08 : 1;
         B.v += (k * (T - B.x) - c * B.v) * dt * f;
         B.x += B.v * dt;
         const lo = G.xOff + s.q - 2;
@@ -442,38 +442,12 @@ void main(){
       if (Math.abs(s.sy.s - 1) > 0.002 || Math.abs(s.sy.v) > 0.02) still = false;
 
       const sep = Math.abs(s.a.x - s.b.x);
-      if (!s.split && (s.moving || dragging) && sep > G.r * 1.6 && s.sats.length < 4) {
+      if (!s.split && (s.moving || dragging) && sep > G.r * 1.6) {
         s.split = true;
-        const lo = bodies[1 - s.lead];
-        const hi = bodies[s.lead];
-        [0.38, 0.62].forEach((t, j) => {
-          s.sats.push({
-            x: lo.x + (hi.x - lo.x) * t,
-            y: G.cy + (Math.random() - 0.5) * G.r * 0.4,
-            vx: (lo.v + hi.v) * 0.4,
-            vy: (Math.random() - 0.5) * 50 * S,
-            r: G.r * (0.36 - j * 0.06),
-            k: 60 + Math.random() * 70,
-          });
-        });
       }
-      const sink = bodies[s.lead].x;
-      let writeSat = 0;
-      for (let i = 0; i < s.sats.length; i++) {
-        const d = s.sats[i];
-        d.vx += (d.k * (sink - d.x) - 9 * d.vx) * dt;
-        d.vy += (90 * (G.cy - d.y) - 7 * d.vy) * dt;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.x = Math.max(G.xOff - G.r + d.r, Math.min(G.xOn + G.r - d.r, d.x));
-        d.y = Math.max(G.cy - G.r + d.r, Math.min(G.cy + G.r - d.r, d.y));
-        if (Math.abs(sink - d.x) < G.r * 0.55) d.r -= dt * 30 * S;
-        if (d.r > 0.6 * S) s.sats[writeSat++] = d;
-      }
-      s.sats.length = writeSat;
-      if (writeSat > 0) still = false;
+      s.sats.length = 0;
 
-      s.fill.v += (70 * (fillT - s.fill.x) - 12 * s.fill.v) * dt;
+      s.fill.v += (105 * (fillT - s.fill.x) - 14 * s.fill.v) * dt;
       s.fill.x += s.fill.v * dt;
       if (Math.abs(fillT - s.fill.x) > 0.3 || Math.abs(s.fill.v) > 2) still = false;
     }
@@ -522,7 +496,7 @@ void main(){
     s.on = on;
     const target = on ? s.g.xOn : s.g.xOff;
     s.lead = Math.abs(target - s.a.x) >= Math.abs(target - s.b.x) ? 0 : 1;
-    if (lag) s.lagUntil = performance.now() + 90;
+    if (lag) s.lagUntil = performance.now() + 45;
     s.moving = true;
     s.split = false;
     loop();
@@ -532,11 +506,16 @@ void main(){
     if (s.on === on) return;
     goTo(on, s.drag.id === -1);
     try { if (navigator.vibrate && s.drag.id !== -1) navigator.vibrate(8); } catch {}
-    if (notifyRaf) cancelAnimationFrame(notifyRaf);
-    notifyRaf = requestAnimationFrame(() => {
-      notifyRaf = 0;
+    if (notifyTimer) clearTimeout(notifyTimer);
+    if (s.reduce) {
+      notifyTimer = null;
       onCheckedChange?.(s.on);
-    });
+    } else {
+      notifyTimer = setTimeout(() => {
+        notifyTimer = null;
+        onCheckedChange?.(s.on);
+      }, 170);
+    }
   }
 
   onMount(() => {
@@ -578,9 +557,9 @@ void main(){
         clearTimeout(glInitTimer);
         glInitTimer = null;
       }
-      if (notifyRaf) {
-        cancelAnimationFrame(notifyRaf);
-        notifyRaf = 0;
+      if (notifyTimer) {
+        clearTimeout(notifyTimer);
+        notifyTimer = null;
       }
       canvasEl?.removeEventListener('webglcontextlost', onLost);
       canvasEl?.removeEventListener('webglcontextrestored', onRestored);
@@ -608,7 +587,7 @@ void main(){
       iconEl.style.height = box;
     }
     if (canvasEl) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const W = nextG.w + nextG.PAD * 2;
       const Hh = nextG.h + nextG.PAD * 2;
       canvasEl.width = Math.round(W * dpr);
@@ -693,7 +672,7 @@ void main(){
         }
       }
     }
-    loop();
+    if (s.drag.id === e.pointerId || e.pointerType === 'mouse') loop();
   }
 
   function endDrag(e: PointerEvent) {

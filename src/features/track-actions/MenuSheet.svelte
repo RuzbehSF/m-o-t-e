@@ -5,14 +5,12 @@
     Gear,
     Heart,
     Info,
-    Moon,
     MusicNote,
     Play,
     Queue,
     Scan,
     ShareNetwork,
     SlidersHorizontal,
-    Sun,
     Timer,
     X,
   } from 'phosphor-svelte';
@@ -22,7 +20,6 @@
   import { library } from '../../state/library.svelte';
   import { nav } from '../../state/navigation.svelte';
   import { player } from '../../state/playback.svelte';
-  import { theme } from '../../state/theme.svelte';
 </script>
 
 <!-- SUBTLE ⋮ MENU SHEET -->
@@ -46,26 +43,54 @@
       </div>
 
       {#if player.playback?.hasTrack}
-        <div class="menu-list" style="margin-bottom: 12px;">
+        <div class="menu-quick-grid" role="group" aria-label="Track actions">
+          {#if player.currentPlayingLibraryTrack}
+            {@const t = player.currentPlayingLibraryTrack}
+            <button
+              type="button"
+              class="menu-quick-btn"
+              class:active={t.favorite}
+              onclick={() => { dialogs.menuSheetOpen = false; void library.favoriteSong(t); }}
+            >
+              <Heart size={19} weight={t.favorite ? 'fill' : 'regular'} />
+              <span>{t.favorite ? 'liked' : 'like'}</span>
+            </button>
+            <button
+              type="button"
+              class="menu-quick-btn"
+              onclick={() => dialogs.openAddToPlaylist(t)}
+            >
+              <FolderPlus size={19} weight="regular" />
+              <span>playlist</span>
+            </button>
+          {/if}
+          {#if player.playback.trackId}
+            <button
+              type="button"
+              class="menu-quick-btn"
+              onclick={() => { const id = player.playback?.trackId ?? null; dialogs.menuSheetOpen = false; void library.shareTrackId(id); }}
+            >
+              <ShareNetwork size={19} weight="regular" />
+              <span>share</span>
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="menu-quick-btn"
+            onclick={() => void dialogs.openTrackDetails(player.playback?.trackId ?? player.playback?.artworkKey ?? '')}
+          >
+            <Info size={19} weight="regular" />
+            <span>details</span>
+          </button>
+        </div>
+
+        <p class="menu-group-label">playback</p>
+        <div class="menu-list" style="margin-bottom: 14px;">
           {#if !nav.nowPlayingOpen}
             <button type="button" class="menu-list-item" onclick={() => { dialogs.menuSheetOpen = false; void nav.expandMiniPlayer(); }}>
               <span class="menu-list-left">
                 <Play size={18} weight="regular" />
                 <span>open now playing</span>
-              </span>
-            </button>
-          {/if}
-          {#if player.currentPlayingLibraryTrack}
-            <button type="button" class="menu-list-item" onclick={() => { const t = player.currentPlayingLibraryTrack; dialogs.menuSheetOpen = false; if (t) void library.favoriteSong(t); }}>
-              <span class="menu-list-left">
-                <Heart size={18} weight={player.currentPlayingLibraryTrack.favorite ? 'fill' : 'regular'} />
-                <span>{player.currentPlayingLibraryTrack.favorite ? 'remove from favorites' : 'add to favorites'}</span>
-              </span>
-            </button>
-            <button type="button" class="menu-list-item" onclick={() => { const t = player.currentPlayingLibraryTrack; if (t) dialogs.openAddToPlaylist(t); }}>
-              <span class="menu-list-left">
-                <FolderPlus size={18} weight="regular" />
-                <span>add to playlist</span>
               </span>
             </button>
           {/if}
@@ -76,20 +101,6 @@
             </span>
             <span class="menu-list-value">{player.playback.queueCount}</span>
           </button>
-          <button type="button" class="menu-list-item" onclick={() => void dialogs.openTrackDetails(player.playback?.trackId ?? player.playback?.artworkKey ?? '')}>
-            <span class="menu-list-left">
-              <Info size={18} weight="regular" />
-              <span>song details &amp; tags</span>
-            </span>
-          </button>
-          {#if player.playback.trackId}
-            <button type="button" class="menu-list-item" onclick={() => { const id = player.playback?.trackId ?? null; dialogs.menuSheetOpen = false; void library.shareTrackId(id); }}>
-              <span class="menu-list-left">
-                <ShareNetwork size={18} weight="regular" />
-                <span>share track</span>
-              </span>
-            </button>
-          {/if}
           <button type="button" class="menu-list-item" onclick={() => nav.openSettings('playback')}>
             <span class="menu-list-left">
               <SlidersHorizontal size={18} weight="regular" />
@@ -107,6 +118,7 @@
         </div>
       {/if}
 
+      <p class="menu-group-label">library &amp; app</p>
       <div class="menu-list">
         {#if nativeAudioAvailable}
           {#if !library.initialScanDone}
@@ -130,24 +142,59 @@
             <span>open audio file</span>
           </span>
         </button>
-        <button type="button" class="menu-list-item" onclick={() => { theme.toggleThemeMode(); }}>
-          <span class="menu-list-left">
-            {#if theme.themeMode === 'light'}
-              <Moon size={18} weight="regular" />
-            {:else}
-              <Sun size={18} weight="regular" />
-            {/if}
-            <span>appearance</span>
-          </span>
-          <span class="menu-list-value">{theme.themeMode}</span>
-        </button>
         <button type="button" class="menu-list-item" onclick={() => nav.openSettings(null)}>
           <span class="menu-list-left">
             <Gear size={18} weight="regular" />
-            <span>settings &amp; equalizer</span>
+            <span>settings</span>
           </span>
         </button>
       </div>
     </div>
   </div>
 {/if}
+
+<style>
+  .menu-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .menu-quick-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 64px;
+    padding: 10px 6px;
+    border-radius: 20px;
+    border: 1px solid var(--mote-glass-border);
+    background: var(--mote-glass-pill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    color: var(--mote-text-primary);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    transition: transform 120ms var(--mote-ease-decel), color 160ms ease;
+  }
+
+  .menu-quick-btn:active {
+    transform: scale(0.95);
+  }
+
+  .menu-quick-btn.active {
+    color: var(--mote-accent);
+    border-color: var(--mote-glass-rim);
+  }
+
+  .menu-group-label {
+    margin: 0 0 8px 6px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: lowercase;
+    color: var(--mote-text-disabled);
+  }
+</style>

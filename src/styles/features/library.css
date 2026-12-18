@@ -85,27 +85,33 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  aspect-ratio: 1 / 1;
-  padding: 18px;
+  aspect-ratio: 1 / 1.06;
+  padding: 28px 26px 30px;
   background: var(--mote-surface);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 42px;
+  border: 0;
+  border-radius: 38px;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M100.0 50.0L99.9 66.5L99.5 73.0L99.0 77.7L98.2 81.6L97.1 84.9L95.8 87.8L94.2 90.3L92.4 92.4L90.3 94.2L87.8 95.8L84.9 97.1L81.6 98.2L77.7 99.0L73.0 99.5L66.5 99.9L50.0 100.0L33.5 99.9L27.0 99.5L22.3 99.0L18.4 98.2L15.1 97.1L12.2 95.8L9.7 94.2L7.6 92.4L5.8 90.3L4.2 87.8L2.9 84.9L1.8 81.6L1.0 77.7L0.5 73.0L0.1 66.5L0.0 50.0L0.1 33.5L0.5 27.0L1.0 22.3L1.8 18.4L2.9 15.1L4.2 12.2L5.8 9.7L7.6 7.6L9.7 5.8L12.2 4.2L15.1 2.9L18.4 1.8L22.3 1.0L27.0 0.5L33.5 0.1L50.0 0.0L66.5 0.1L73.0 0.5L77.7 1.0L81.6 1.8L84.9 2.9L87.8 4.2L90.3 5.8L92.4 7.6L94.2 9.7L95.8 12.2L97.1 15.1L98.2 18.4L99.0 22.3L99.5 27.0L99.9 33.5Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M100.0 50.0L99.9 66.5L99.5 73.0L99.0 77.7L98.2 81.6L97.1 84.9L95.8 87.8L94.2 90.3L92.4 92.4L90.3 94.2L87.8 95.8L84.9 97.1L81.6 98.2L77.7 99.0L73.0 99.5L66.5 99.9L50.0 100.0L33.5 99.9L27.0 99.5L22.3 99.0L18.4 98.2L15.1 97.1L12.2 95.8L9.7 94.2L7.6 92.4L5.8 90.3L4.2 87.8L2.9 84.9L1.8 81.6L1.0 77.7L0.5 73.0L0.1 66.5L0.0 50.0L0.1 33.5L0.5 27.0L1.0 22.3L1.8 18.4L2.9 15.1L4.2 12.2L5.8 9.7L7.6 7.6L9.7 5.8L12.2 4.2L15.1 2.9L18.4 1.8L22.3 1.0L27.0 0.5L33.5 0.1L50.0 0.0L66.5 0.1L73.0 0.5L77.7 1.0L81.6 1.8L84.9 2.9L87.8 4.2L90.3 5.8L92.4 7.6L94.2 9.7L95.8 12.2L97.1 15.1L98.2 18.4L99.0 22.3L99.5 27.0L99.9 33.5Z'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 24px rgba(0, 0, 0, 0.18);
+    inset 0 1px 18px rgba(255, 255, 255, 0.12),
+    inset 0 -16px 28px rgba(0, 0, 0, 0.16);
   text-align: left;
   color: #FFFFFF;
 }
 
 .library-tile-bg-icon {
   position: absolute;
-  right: -14px;
-  bottom: -14px;
+  right: -16px;
+  bottom: -16px;
   z-index: 0;
   display: grid;
   place-items: center;
   color: #FFFFFF;
-  opacity: 0.13;
+  opacity: 0.09;
   transform: rotate(-10deg);
   pointer-events: none;
 }
@@ -115,26 +121,25 @@
 }
 
 .library-tile.tile-cobalt {
-  background: radial-gradient(ellipse 90% 90% at 35% 35%, var(--mote-tile-2-a) 0%, var(--mote-tile-2-b) 55%, var(--mote-tile-2-c) 100%);
+  background: radial-gradient(ellipse 95% 95% at 30% 25%, #2F3236 0%, #1E2023 55%, #121315 100%);
 }
 
 .library-tile.tile-amber {
-  background: radial-gradient(ellipse 90% 90% at 35% 35%, var(--mote-tile-3-a) 0%, var(--mote-tile-3-b) 55%, var(--mote-tile-3-c) 100%);
+  background: radial-gradient(ellipse 95% 95% at 40% 28%, #2C2E31 0%, #1C1E20 55%, #111214 100%);
 }
 
 .library-tile.tile-plum {
-  background: radial-gradient(ellipse 90% 90% at 35% 35%, var(--mote-tile-4-a) 0%, var(--mote-tile-4-b) 55%, var(--mote-tile-4-c) 100%);
+  background: radial-gradient(ellipse 95% 95% at 28% 34%, #2D2F33 0%, #1D1F22 55%, #121315 100%);
 }
 
 .library-tile-head {
   position: relative;
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.94);
 }
 
 .library-tile-metric {
@@ -143,7 +148,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 5px;
 }
 
 .library-tile-dotcount {
@@ -151,7 +156,7 @@
 }
 
 .library-tile-sub {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 400;
   color: rgba(255, 255, 255, 0.72);
   letter-spacing: 0.01em;
@@ -161,7 +166,7 @@
 .library-hub-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin-top: 16px;
 }
 

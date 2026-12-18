@@ -1,7 +1,6 @@
 import { tick } from 'svelte';
 import type { Tab } from '../lib/BottomNavigation.svelte';
 import { nativeAudioAvailable } from '../lib/audio';
-import { getAlbums, getArtists } from '../lib/library';
 import { animateSharedRect, EASING, MOTION_DURATION } from '../lib/motion';
 import type { MiniPlayerRefs } from '../lib/MiniPlayer.svelte';
 import { dialogs } from './dialogs.svelte';
@@ -226,8 +225,8 @@ class NavigationStore {
     library.selectedPlaylist = null;
     library.collectionTracks = [];
     if (cat === 'Songs' && !library.songs.length) await library.loadSongs();
-    else if (cat === 'Albums' && !library.albums.length && nativeAudioAvailable) library.albums = await getAlbums();
-    else if (cat === 'Artists' && !library.artists.length && nativeAudioAvailable) library.artists = await getArtists();
+    else if (cat === 'Albums' && !library.albums.length && nativeAudioAvailable) await library.loadAllAlbums();
+    else if (cat === 'Artists' && !library.artists.length && nativeAudioAvailable) await library.loadAllArtists();
     else if (cat === 'Playlists' && !library.playlists.length && nativeAudioAvailable) await library.refreshPlaylists();
     this.contentElement?.scrollTo({ top: 0, behavior: 'auto' });
   };

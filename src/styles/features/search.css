@@ -102,12 +102,13 @@
   position: relative;
   overflow: hidden;
   margin-top: 24px;
-  padding: 20px;
-  border-radius: var(--mote-radius-xl);
+  padding: 20px 22px;
+  border-radius: 34px;
   background: radial-gradient(ellipse 88% 85% at 30% 25%, rgba(var(--mote-brand-rgb), 0.24) 0%, rgba(21, 25, 23, 0.86) 60%, rgba(11, 13, 12, 0.94) 100%);
-  border: 1px solid var(--mote-glass-rim);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.22),
+    inset 0 1px 16px rgba(255, 255, 255, 0.10),
+    inset 0 -12px 24px rgba(0, 0, 0, 0.16),
     var(--mote-glass-shadow);
   display: flex;
   flex-direction: column;

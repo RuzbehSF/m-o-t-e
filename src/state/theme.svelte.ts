@@ -141,6 +141,7 @@ class ThemeStore {
 
   private themeApplyStarted = false;
   private themeSwitchRaf1 = 0;
+  private themeSwitchRaf2 = 0;
 
   syncRootTheme = () => {
     if (typeof document === 'undefined') return;
@@ -149,11 +150,15 @@ class ThemeStore {
     const root = document.documentElement;
     if (this.themeApplyStarted) {
       if (this.themeSwitchRaf1) window.cancelAnimationFrame(this.themeSwitchRaf1);
-      // Suppress 120-250ms CSS color/border transitions across DOM nodes during root theme flip
+      if (this.themeSwitchRaf2) window.cancelAnimationFrame(this.themeSwitchRaf2);
+      // Suppress CSS color/border transitions until the new theme frame has actually painted
       root.dataset.themeSwitching = '1';
       this.themeSwitchRaf1 = window.requestAnimationFrame(() => {
         this.themeSwitchRaf1 = 0;
-        delete root.dataset.themeSwitching;
+        this.themeSwitchRaf2 = window.requestAnimationFrame(() => {
+          this.themeSwitchRaf2 = 0;
+          delete root.dataset.themeSwitching;
+        });
       });
     } else {
       this.themeApplyStarted = true;
@@ -215,7 +220,9 @@ class ThemeStore {
 
   cleanup = () => {
     if (this.themeSwitchRaf1) window.cancelAnimationFrame(this.themeSwitchRaf1);
+    if (this.themeSwitchRaf2) window.cancelAnimationFrame(this.themeSwitchRaf2);
     this.themeSwitchRaf1 = 0;
+    this.themeSwitchRaf2 = 0;
   };
 }
 
