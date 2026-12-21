@@ -775,7 +775,7 @@ void main(){
     --t-tint: rgba(11, 13, 12, 0.42);
     --t-rim: rgba(229, 235, 231, 0.26);
     --t-ico-off: var(--mote-accent, #74B093);
-    --t-ico-on: #E5EBE7;
+    --t-ico-on: #141816;
   }
 
   .nimbus-toggle:focus-visible {

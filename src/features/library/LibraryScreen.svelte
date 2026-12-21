@@ -156,7 +156,7 @@
                   onclick={() => selection.selectionKind === 'albums' ? selection.toggleSelection('albums', key) : library.openAlbum(album)}
                 >
                   <span class="album-grid-art">
-                    <Artwork id={album.coverTrackId} className="player-art-image" iconSize={28} />
+                    <Artwork id={album.coverTrackId} className="player-art-image" iconSize={32} />
                     {#if selected}
                       <span class="selection-check" aria-hidden="true"><Check size={11} weight="bold" /></span>
                     {/if}

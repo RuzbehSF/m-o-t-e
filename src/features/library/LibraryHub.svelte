@@ -43,57 +43,57 @@
 <div class="library-hub-grid" role="list">
   <button type="button" class="library-tile tile-sage" onclick={() => nav.openLibraryCategory('Songs')}>
     <span class="library-tile-bg-icon" aria-hidden="true">
-      <MusicNote size={108} weight="regular" />
+      <MusicNote size={92} weight="regular" />
     </span>
     <span class="library-tile-head">Songs</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={32} color="#FFFFFF" unit="°" />
+        <DotMatrixText value={library.libraryStatsData?.trackCount ?? library.songs.length} height={24} color="#FFFFFF" unit="°" />
       </div>
       <span class="library-tile-sub">All tracks indexed</span>
     </div>
   </button>
   <button type="button" class="library-tile tile-cobalt" onclick={() => nav.openLibraryCategory('Albums')}>
     <span class="library-tile-bg-icon" aria-hidden="true">
-      <VinylRecord size={108} weight="regular" />
+      <VinylRecord size={92} weight="regular" />
     </span>
     <span class="library-tile-head">Albums</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.derivedAlbumCount} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
+        <DotMatrixText value={library.derivedAlbumCount} height={24} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Full releases</span>
     </div>
   </button>
   <button type="button" class="library-tile tile-amber" onclick={() => nav.openLibraryCategory('Artists')}>
     <span class="library-tile-bg-icon" aria-hidden="true">
-      <User size={108} weight="regular" />
+      <User size={92} weight="regular" />
     </span>
     <span class="library-tile-head">Artists</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.derivedArtistCount} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
+        <DotMatrixText value={library.derivedArtistCount} height={24} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Performers</span>
     </div>
   </button>
   <button type="button" class="library-tile tile-plum" onclick={() => nav.openLibraryCategory('Playlists')}>
     <span class="library-tile-bg-icon" aria-hidden="true">
-      <PlaylistIcon size={108} weight="regular" />
+      <PlaylistIcon size={92} weight="regular" />
     </span>
     <span class="library-tile-head">Playlists</span>
     <div class="library-tile-metric">
       <div class="library-tile-dotcount">
-        <DotMatrixText value={library.playlists.length} height={32} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
+        <DotMatrixText value={library.playlists.length} height={24} color={theme.themeMode === 'light' ? '#141816' : '#FFFFFF'} unit="°" />
       </div>
       <span class="library-tile-sub">Custom mixes</span>
     </div>
   </button>
 </div>
 
-<section aria-label="Recently played">
+<section aria-label="Recently added">
   <div class="section-heading">
-    <h2>recently played</h2>
+    <h2>recently added</h2>
     {#if library.songs.length > 0}
       <button type="button" class="section-heading-action" onclick={() => nav.openLibraryCategory('Songs')}>
         <span>all</span>
@@ -102,36 +102,16 @@
     {/if}
   </div>
 
-  {#if library.recentlyPlayed.length > 0}
+  {#if library.recentlyAdded.length > 0}
     <div class="song-list library-section-fade">
-      {#each library.recentlyPlayed.slice(0, 8) as song (song.id)}
+      {#each library.recentlyAdded as song (song.id)}
         <SongRow
           {song}
           active={player.activeTrackId === song.id}
           isPlaying={player.activeTrackId === song.id && player.isPlaybackPlaying}
           pending={library.favoritePendingSet.has(song.id)}
           queuePending={library.queueAdding}
-          onPlay={(id) => player.playSong(id, library.recentlyPlayed)}
-          onFavorite={library.favoriteSong}
-          onAdd={dialogs.openAddToPlaylist}
-          onQueue={(s) => library.addSongToQueue(s, false)}
-          onQueueNext={(s) => library.addSongToQueue(s, true)}
-          onDetails={dialogs.openTrackDetails}
-          onShare={library.shareSong}
-          onDelete={(s) => dialogs.deleteTargetTrack = s}
-        />
-      {/each}
-    </div>
-  {:else if library.songs.length > 0}
-    <div class="song-list library-section-fade">
-      {#each library.songs.slice(0, 8) as song (song.id)}
-        <SongRow
-          {song}
-          active={player.activeTrackId === song.id}
-          isPlaying={player.activeTrackId === song.id && player.isPlaybackPlaying}
-          pending={library.favoritePendingSet.has(song.id)}
-          queuePending={library.queueAdding}
-          onPlay={(id) => player.playSong(id, library.songs)}
+          onPlay={(id) => player.playSong(id, library.recentlyAdded)}
           onFavorite={library.favoriteSong}
           onAdd={dialogs.openAddToPlaylist}
           onQueue={(s) => library.addSongToQueue(s, false)}

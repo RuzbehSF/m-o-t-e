@@ -51,10 +51,18 @@
 
   function measureScrollMargin() {
     if (!listEl || !scrollElement) return;
-    const nextMargin = Math.max(
-      0,
-      Math.round(listEl.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop)
-    );
+    let top = 0;
+    let node: HTMLElement | null = listEl;
+    while (node && node !== scrollElement) {
+      top += node.offsetTop;
+      node = node.offsetParent as HTMLElement | null;
+    }
+    const nextMargin = node === scrollElement
+      ? Math.max(0, Math.round(top))
+      : Math.max(
+          0,
+          Math.round(listEl.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop)
+        );
     if (Math.abs(nextMargin - scrollMargin) > 1) {
       scrollMargin = nextMargin;
     }

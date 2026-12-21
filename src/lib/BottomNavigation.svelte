@@ -39,16 +39,12 @@
   function triggerFx(index: number) {
     if (fxFrame) cancelAnimationFrame(fxFrame);
     if (fxTimer) clearTimeout(fxTimer);
+    fxFrame = 0;
     const nextSeq = fxState.seq + 1;
-    // Briefly clear data-fx for 1 animation frame so CSS @keyframes restart reliably on repeated/rapid taps
-    fxState = { index: -1, seq: nextSeq };
-    fxFrame = requestAnimationFrame(() => {
-      fxFrame = 0;
-      fxState = { index, seq: nextSeq };
-    });
+    fxState = { index, seq: nextSeq };
     fxTimer = setTimeout(() => {
       fxState = { index: -1, seq: nextSeq };
-    }, 950);
+    }, 900);
   }
 
   const controller = createLiquidPillController({

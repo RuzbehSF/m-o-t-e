@@ -153,6 +153,11 @@ class LibraryStore {
     return this.songsFilterFavorites ? this.songs.filter(s => s.favorite) : this.songs;
   });
 
+  recentlyAdded = $derived.by(() => {
+    if (!this.songs.length) return [];
+    return [...this.songs].sort((a, b) => b.id - a.id).slice(0, 8);
+  });
+
   derivedAlbumCount = $derived.by(() => {
     if (this.libraryStatsData?.albumCount) return this.libraryStatsData.albumCount;
     if (this.albums.length) return this.albums.length;

@@ -127,8 +127,8 @@
             class="player-art-frame"
             class:idle={!player.playerArtwork}
             class:dragging={player.artDragging}
-            class:track-glide-next={!theme.motionReduced && player.artTransition === 'next'}
-            class:track-glide-prev={!theme.motionReduced && player.artTransition === 'prev'}
+            class:track-glide-next={!player.artDragging && !theme.motionReduced && player.artTransition === 'next'}
+            class:track-glide-prev={!player.artDragging && !theme.motionReduced && player.artTransition === 'prev'}
             role="region"
             aria-label="Current track artwork"
             bind:this={player.nowPlayingArtEl}

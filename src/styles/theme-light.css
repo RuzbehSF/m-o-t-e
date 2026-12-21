@@ -315,9 +315,7 @@
 }
 
 :root[data-theme='light'] .library-options-popover {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 238, 0.88) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 242, 238, 0.94) 100%);
   border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
@@ -441,9 +439,7 @@
 }
 
 :root[data-theme='light'] .sheet-panel {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92) 0%, rgba(235, 240, 237, 0.88) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.97) 0%, rgba(235, 240, 237, 0.95) 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
@@ -457,9 +453,7 @@
 :root[data-theme='light'] .song-action-menu,
 :root[data-theme='light'] .player-error,
 :root[data-theme='light'] .queue-notice {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 238, 0.90) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.97) 0%, rgba(236, 242, 238, 0.95) 100%);
   border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),

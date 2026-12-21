@@ -310,6 +310,7 @@
 }
 
 .player-art-frame.dragging {
+  animation: none;
   transition: none;
 }
 
@@ -321,11 +322,11 @@
 }
 
 .track-glide-next {
-  animation: moteTrackGlideNext 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: moteTrackGlideNext 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .track-glide-prev {
-  animation: moteTrackGlidePrev 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: moteTrackGlidePrev 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes moteTrackGlideNext {

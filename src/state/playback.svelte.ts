@@ -283,7 +283,7 @@ class PlaybackStore {
 
     const sourceUrl = key.startsWith('browser-preview://')
       ? (library.songs.find(t => t.id === Number(key.slice('browser-preview://'.length)))?.previewArtwork ?? null)
-      : (nativeAudioAvailable ? getCurrentArtworkUrl(trackId, key, 512) : null);
+      : (nativeAudioAvailable ? getCurrentArtworkUrl(trackId, key, 1024) : null);
 
     if (!sourceUrl) {
       commitArtwork(null, key);
@@ -323,6 +323,7 @@ class PlaybackStore {
       this.artSwipeCommitTimer = null;
     }
     this.artSwipeDragged = false;
+    this.artTransition = 'none';
     this.artSwipeStartX = e.clientX;
     this.artSwipeStartY = e.clientY;
     this.artFrameWidth = Math.max(200, this.nowPlayingArtEl?.getBoundingClientRect().width || 340);
@@ -391,12 +392,16 @@ class PlaybackStore {
     this.artDragX = dx < 0 ? -slotDistance : slotDistance;
     this.artSwipeCommitTimer = window.setTimeout(() => {
       this.artSwipeCommitTimer = null;
-      void this.skipTrack(goNext).finally(() => {
+      void this.skipTrack(goNext).then(() => {
+        if (this.artSwipeDragged) this.pendingSlideDir = null;
+      });
+      this.artSwipeCommitTimer = window.setTimeout(() => {
+        this.artSwipeCommitTimer = null;
         if (this.artSwipeDragged) {
           this.artSwipeDragged = false;
           this.artDragX = 0;
         }
-      });
+      }, 650);
     }, 190);
   };
 

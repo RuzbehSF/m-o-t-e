@@ -1509,7 +1509,7 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command fun artworkPath(invoke: Invoke) {
         val args = invoke.parseArgs(ArtworkArgs::class.java)
-        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 512)
+        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 1024)
         loadArtworkPath(invoke, args.uri, clampedSize)
     }
     @Command fun currentArtworkPath(invoke: Invoke) = withController(invoke) { player ->
@@ -1520,7 +1520,7 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
     }
     @Command fun artwork(invoke: Invoke) {
         val args = invoke.parseArgs(ArtworkArgs::class.java)
-        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 512)
+        val clampedSize = (args.maxSize ?: 512).coerceIn(96, 1024)
         loadArtwork(invoke, args.uri, clampedSize)
     }
     @Command fun currentArtwork(invoke: Invoke) = withController(invoke) { player ->
@@ -1619,11 +1619,11 @@ class AudioPlugin(private val activity: Activity) : Plugin(activity) {
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                         if (bounds.outWidth > 0 && bounds.outHeight > 0) {
                             var sample = 1
-                            while (bounds.outWidth / sample > maxSize || bounds.outHeight / sample > maxSize) sample *= 2
+                            while (bounds.outWidth / (sample * 2) >= maxSize || bounds.outHeight / (sample * 2) >= maxSize) sample *= 2
                             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                             if (bitmap != null) {
                                 val output = ByteArrayOutputStream()
-                                val quality = if (maxSize <= 200) 78 else 82
+                                val quality = if (maxSize <= 200) 78 else 88
                                 bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
                                 bitmap.recycle()
                                 val jpegBytes = output.toByteArray()

@@ -135,6 +135,11 @@ export function createLiquidPillController(options: LiquidPillOptions) {
   const ripsBuf = new Float32Array(16);
   let lastViewportW = -1;
   let lastViewportH = -1;
+  let lastUniformDark = -1;
+  let lastUniformAmb = -1;
+  let lastUniformW = -1;
+  let lastUniformH = -1;
+  let lastAccentRef: LiquidPillAccentColors | null = null;
   let cachedTrackLeft = 0;
   let cachedTrackTop = 0;
   let cachedHasRect = false;
@@ -229,6 +234,11 @@ export function createLiquidPillController(options: LiquidPillOptions) {
     }
     lastViewportW = -1;
     lastViewportH = -1;
+    lastUniformDark = -1;
+    lastUniformAmb = -1;
+    lastUniformW = -1;
+    lastUniformH = -1;
+    lastAccentRef = null;
     return { gl, program: p, buffer, u };
   }
 
@@ -254,16 +264,20 @@ export function createLiquidPillController(options: LiquidPillOptions) {
 
     if (st.glc && st.w > 0 && st.h > 0) {
       const { gl: g, u } = st.glc;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       if (lastViewportW !== g.drawingBufferWidth || lastViewportH !== g.drawingBufferHeight) {
         lastViewportW = g.drawingBufferWidth;
         lastViewportH = g.drawingBufferHeight;
         g.viewport(0, 0, lastViewportW, lastViewportH);
       }
-      g.uniform2f(u.uRes, st.w + PAD * 2, st.h + PAD * 2);
-      g.uniform1f(u.uDpr, dpr);
+      if (lastUniformW !== st.w || lastUniformH !== st.h) {
+        lastUniformW = st.w;
+        lastUniformH = st.h;
+        g.uniform2f(u.uRes, st.w + PAD * 2, st.h + PAD * 2);
+        g.uniform1f(u.uDpr, dpr);
+        g.uniform4f(u.uPill, PAD, PAD, st.w, st.h);
+      }
       g.uniform1f(u.uTime, st.time);
-      g.uniform4f(u.uPill, PAD, PAD, st.w, st.h);
 
       blobsBuf.fill(0);
       const head = st.lead === 0 ? st.a : st.b;
@@ -316,14 +330,25 @@ export function createLiquidPillController(options: LiquidPillOptions) {
       }
       g.uniform4fv(u.uRip, ripsBuf);
       g.uniform3f(u.uMouse, st.mouse.x, st.mouse.y, st.mouse.s);
-      g.uniform1f(u.uDark, options.getDarkFactor());
-      g.uniform1f(u.uAmb, st.reduce ? 0 : 1);
+      const nextDark = options.getDarkFactor();
+      if (lastUniformDark !== nextDark) {
+        lastUniformDark = nextDark;
+        g.uniform1f(u.uDark, nextDark);
+      }
+      const nextAmb = st.reduce ? 0 : 1;
+      if (lastUniformAmb !== nextAmb) {
+        lastUniformAmb = nextAmb;
+        g.uniform1f(u.uAmb, nextAmb);
+      }
       g.uniform1f(u.uHasRip, st.rips.length > 0 ? 1 : 0);
       const ac = options.getAccentColors?.() ?? DEFAULT_PILL_ACCENT;
-      g.uniform3f(u.uCol0, ac.pillLight0[0], ac.pillLight0[1], ac.pillLight0[2]);
-      g.uniform3f(u.uCol1, ac.pillLight1[0], ac.pillLight1[1], ac.pillLight1[2]);
-      g.uniform3f(u.uRimL, ac.pillRimL[0], ac.pillRimL[1], ac.pillRimL[2]);
-      g.uniform3f(u.uRimD, ac.pillRimD[0], ac.pillRimD[1], ac.pillRimD[2]);
+      if (lastAccentRef !== ac) {
+        lastAccentRef = ac;
+        g.uniform3f(u.uCol0, ac.pillLight0[0], ac.pillLight0[1], ac.pillLight0[2]);
+        g.uniform3f(u.uCol1, ac.pillLight1[0], ac.pillLight1[1], ac.pillLight1[2]);
+        g.uniform3f(u.uRimL, ac.pillRimL[0], ac.pillRimL[1], ac.pillRimL[2]);
+        g.uniform3f(u.uRimD, ac.pillRimD[0], ac.pillRimD[1], ac.pillRimD[2]);
+      }
       g.clearColor(0, 0, 0, 0);
       g.clear(g.COLOR_BUFFER_BIT);
       g.drawArrays(g.TRIANGLES, 0, 3);
@@ -377,36 +402,10 @@ export function createLiquidPillController(options: LiquidPillOptions) {
 
       const sep = Math.abs(st.a.x - st.b.x);
       const r = T.r * (1 - 0.3 * Math.min(sep / (2 * (T.q + T.r) || 1), 1));
-      if (!st.split && st.moving && sep - 2 * T.q - 2 * r > -6 && st.sats.length < 3) {
+      if (!st.split && st.moving && sep - 2 * T.q - 2 * r > -6) {
         st.split = true;
-        const lo = bodies[1 - st.lead];
-        const hi = bodies[st.lead];
-        [0.32, 0.56, 0.76].forEach((t, j) => {
-          st.sats.push({
-            x: lo.x + (hi.x - lo.x) * t + (Math.random() - 0.5) * 6,
-            y: T.cy + (Math.random() - 0.5) * 8,
-            vx: (lo.v + hi.v) * 0.45,
-            vy: (Math.random() - 0.5) * 52,
-            r: 5 + Math.random() * 2.5 - j * 0.5,
-            k: 80 + Math.random() * 90,
-          });
-        });
       }
-
-      let writeSat = 0;
-      for (let i = 0; i < st.sats.length; i++) {
-        const d = st.sats[i];
-        d.vx += (d.k * (T.x - d.x) - 9 * d.vx) * dt;
-        d.vy += (90 * (T.cy - d.y) - 7 * d.vy) * dt;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.x = Math.max(PAD + 8 + d.r, Math.min(PAD + st.w - 8 - d.r, d.x));
-        d.y = Math.max(T.cy - T.r + d.r, Math.min(T.cy + T.r - d.r, d.y));
-        if (Math.abs(T.x - d.x) < T.q + T.r * 0.5) d.r -= dt * 36;
-        if (d.r > 0.6) st.sats[writeSat++] = d;
-      }
-      st.sats.length = writeSat;
-      if (writeSat > 0) still = false;
+      st.sats.length = 0;
     }
 
     if (st.moving && still) {
@@ -547,7 +546,7 @@ export function createLiquidPillController(options: LiquidPillOptions) {
 
     const canvasEl = options.getCanvasEl();
     if (canvasEl) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const W = st.w + PAD * 2;
       const Hh = st.h + PAD * 2;
       if (canvasEl.width !== Math.round(W * dpr) || canvasEl.height !== Math.round(Hh * dpr)) {

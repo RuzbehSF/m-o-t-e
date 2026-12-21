@@ -12,8 +12,8 @@
   } = $props();
 
   // [x0, y0, x1, y1, x2, y2, x3, y3] clockwise quads for seamless Play <-> Pause morph
-  const PLAY_LEFT = [7.5, 5, 13.6, 8.55, 13.6, 15.45, 7.5, 19];
-  const PLAY_RIGHT = [13.4, 8.45, 19.5, 12, 19.5, 12, 13.4, 15.55];
+  const PLAY_LEFT = [6.4, 5, 12.5, 8.55, 12.5, 15.45, 6.4, 19];
+  const PLAY_RIGHT = [12.3, 8.45, 18.4, 12, 18.4, 12, 12.3, 15.55];
   const PAUSE_LEFT = [6.5, 5, 10.2, 5, 10.2, 19, 6.5, 19];
   const PAUSE_RIGHT = [13.8, 5, 17.5, 5, 17.5, 19, 13.8, 19];
 
