@@ -186,14 +186,12 @@ textarea:focus-visible {
 }
 
 .icon-button {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--mote-glass-border);
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 50%;
-  background: var(--mote-glass-pill);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.22),
-    0 4px 12px rgba(0, 0, 0, 0.26);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.34);
   display: grid;
   place-items: center;
   color: var(--mote-text-primary);
@@ -213,15 +211,14 @@ textarea:focus-visible {
 }
 
 .header-actions .icon-button-ghost,
-.page-header-left .icon-button-ghost {
-  width: 38px;
-  height: 38px;
-  background: var(--mote-glass-pill);
-  border: 1px solid var(--mote-glass-border);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 2px rgba(var(--mote-accent-bright-rgb), 0.08),
-    0 4px 12px rgba(0, 0, 0, 0.28);
+.page-header-left .icon-button-ghost,
+.sheet-header .icon-button-ghost,
+.selection-topbar .icon-button-ghost {
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.34);
   color: var(--mote-text-primary);
 }
 
@@ -231,21 +228,23 @@ textarea:focus-visible {
 
 /* Liquid Glass Action Buttons */
 .primary-btn {
-  border: 1px solid rgba(var(--mote-accent-bright-rgb), 0.34);
+  border: 0;
   border-radius: 999px;
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
-    var(--mote-btn-bg);
-  color: var(--mote-btn-fg);
+    radial-gradient(120% 145% at 28% 8%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0) 56%),
+    radial-gradient(95% 110% at 76% 96%, rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.24) 0%, rgba(255, 255, 255, 0) 64%),
+    linear-gradient(180deg, #F4F7F5 0%, #DCE5E0 58%, #CFDAD4 100%);
+  color: #0B0D0C;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.26),
-    inset 0 -2px 5px rgba(11, 13, 12, 0.24),
-    0 8px 20px -4px rgba(11, 13, 12, 0.42);
-  padding: 12px 18px;
+    inset 0 1.5px 1.5px #FFFFFF,
+    inset 0 -3px 7px rgba(var(--mote-brand-rgb, 78, 133, 107), 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    0 8px 18px -6px rgba(0, 0, 0, 0.56);
+  padding: 10px 20px;
   min-height: 44px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
   display: inline-flex;
   align-items: center;
   justify-content: center;

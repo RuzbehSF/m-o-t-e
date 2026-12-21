@@ -171,7 +171,7 @@ class NavigationStore {
     });
   };
 
-  expandMiniPlayer = async (refs?: MiniPlayerRefs) => {
+  expandMiniPlayer = async (refs?: Partial<MiniPlayerRefs>) => {
     if (!player.playback?.hasTrack) return;
     if (this.nowPlayingCloseTimer !== null) {
       window.clearTimeout(this.nowPlayingCloseTimer);
@@ -195,7 +195,7 @@ class NavigationStore {
       this.nowPlayingOpenTimer = window.setTimeout(() => {
         this.nowPlayingOpening = false;
         this.nowPlayingOpenTimer = null;
-      }, 240);
+      }, 360);
     }
     await tick();
 

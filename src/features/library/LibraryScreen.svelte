@@ -1,9 +1,7 @@
 <script lang="ts">
   import {
-    ArrowLeft,
     CaretRight,
     Check,
-    DotsThreeVertical,
     FolderOpen,
     Plus,
     Scan,
@@ -12,8 +10,8 @@
   import { longPress } from '../../lib/ui-actions';
   import ArtistDirectory from '../../lib/ArtistDirectory.svelte';
   import Artwork from '../../lib/Artwork.svelte';
+  import LiquidPillButton from '../../lib/LiquidPillButton.svelte';
   import LiquidSubtabs from '../../lib/LiquidSubtabs.svelte';
-  import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
   import PlaylistCover from '../../lib/PlaylistCover.svelte';
   import VirtualSongList from '../../lib/VirtualSongList.svelte';
   import { dialogs } from '../../state/dialogs.svelte';
@@ -25,7 +23,6 @@
   import { subCategories } from '../../state/types';
   import LibraryCollectionDetail from './LibraryCollectionDetail.svelte';
   import LibraryHub from './LibraryHub.svelte';
-  import LibraryOptionsMenu from './LibraryOptionsMenu.svelte';
 </script>
 
 <!-- TAB 02: LIBRARY (OPENS TO 4-TILE HUB FIRST, DRILLS DOWN TO SUBTABS WITH HORIZONTAL SWIPE) -->
@@ -34,41 +31,6 @@
     <LibraryHub />
   {:else}
     {@const inDetail = !!(library.selectedAlbum || library.selectedArtist || library.selectedPlaylist)}
-    <header class="page-header">
-      <div class="page-header-left">
-        {#if inDetail}
-          <button
-            type="button"
-            class="icon-button-ghost"
-            aria-label="Back to library"
-            onclick={() => nav.handleBackAction()}
-          >
-            <ArrowLeft size={22} weight="regular" />
-          </button>
-        {/if}
-        <h1 dir="auto">
-          {library.selectedAlbum ? library.selectedAlbum.title : library.selectedArtist ? library.selectedArtist.name : library.selectedPlaylist ? library.selectedPlaylist.name : 'library'}
-        </h1>
-      </div>
-      <div class="header-actions">
-        {#if !inDetail}
-          <LibraryOptionsMenu />
-        {/if}
-        <LiquidThemeToggle
-          size={30}
-          checked={theme.themeMode === 'dark'}
-          tone={theme.themeMode}
-          accent={theme.accentConfig}
-          motionReduced={theme.motionReduced}
-          label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-          onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
-        />
-        <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => dialogs.menuSheetOpen = true}>
-          <DotsThreeVertical size={22} weight="bold" />
-        </button>
-      </div>
-    </header>
-
     {#if !inDetail}
       <LiquidSubtabs
         items={subCategories}
@@ -122,17 +84,17 @@
                 <div class="idle-cta-row" style="margin-top: 8px;">
                   {#if nativeAudioAvailable}
                     {#if !library.initialScanDone}
-                      <button type="button" class="primary-btn" disabled={library.scanning} onclick={library.scanMusic}>
+                      <LiquidPillButton disabled={library.scanning} onclick={library.scanMusic}>
                         <Scan size={16} weight="regular" /><span>scan all music</span>
-                      </button>
+                      </LiquidPillButton>
                     {/if}
                     <button type="button" class="secondary-btn" disabled={library.scanning} onclick={library.scanFolderMusic}>
                       <FolderOpen size={16} weight="regular" /><span>choose folder</span>
                     </button>
                   {:else}
-                    <button type="button" class="primary-btn" onclick={player.openAudio}>
+                    <LiquidPillButton onclick={player.openAudio}>
                       <FolderOpen size={16} weight="regular" /><span>open audio files</span>
-                    </button>
+                    </LiquidPillButton>
                   {/if}
                 </div>
               {/if}

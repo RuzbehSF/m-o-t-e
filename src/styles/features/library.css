@@ -122,15 +122,30 @@
 }
 
 .library-tile.tile-cobalt {
-  background: radial-gradient(ellipse 95% 95% at 30% 25%, #2F3236 0%, #1E2023 55%, #121315 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 30% 25%,
+    color-mix(in srgb, var(--mote-brand) 42%, #27292C) 0%,
+    color-mix(in srgb, var(--mote-brand) 24%, #191B1D) 55%,
+    color-mix(in srgb, var(--mote-brand) 10%, #101112) 100%
+  );
 }
 
 .library-tile.tile-amber {
-  background: radial-gradient(ellipse 95% 95% at 40% 28%, #2C2E31 0%, #1C1E20 55%, #111214 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 40% 28%,
+    color-mix(in srgb, var(--mote-brand) 30%, #2E3033) 0%,
+    color-mix(in srgb, var(--mote-brand) 18%, #1D1F21) 55%,
+    color-mix(in srgb, var(--mote-brand) 8%, #111214) 100%
+  );
 }
 
 .library-tile.tile-plum {
-  background: radial-gradient(ellipse 95% 95% at 28% 34%, #2D2F33 0%, #1D1F22 55%, #121315 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 28% 34%,
+    color-mix(in srgb, var(--mote-brand) 22%, #25272A) 0%,
+    color-mix(in srgb, var(--mote-brand) 12%, #17191B) 55%,
+    color-mix(in srgb, var(--mote-brand) 6%, #0F1012) 100%
+  );
 }
 
 .library-tile-head {
@@ -346,12 +361,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 14px;
   border-radius: 999px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.34);
   color: var(--mote-text-primary);
   font-size: 12px;
   font-weight: 500;

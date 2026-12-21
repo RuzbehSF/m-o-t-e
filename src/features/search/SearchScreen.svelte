@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { DotsThreeVertical, MagnifyingGlass, User, X } from 'phosphor-svelte';
+  import { MagnifyingGlass, User, X } from 'phosphor-svelte';
   import Artwork from '../../lib/Artwork.svelte';
   import DotMatrixText from '../../lib/DotMatrixText.svelte';
-  import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
   import MoteLogo from '../../lib/MoteLogo.svelte';
   import MoteWave from '../../lib/MoteWave.svelte';
   import SongRow from '../../lib/SongRow.svelte';
@@ -18,26 +17,6 @@
 
 <!-- TAB 03: SEARCH (LOCAL MUSIC ONLY) -->
 <div class="search-screen">
-  <header class="page-header">
-    <div class="page-header-left">
-      <h1>search</h1>
-    </div>
-    <div class="header-actions">
-      <LiquidThemeToggle
-        size={30}
-        checked={theme.themeMode === 'dark'}
-        tone={theme.themeMode}
-        accent={theme.accentConfig}
-        motionReduced={theme.motionReduced}
-        label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-        onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
-      />
-      <button type="button" class="icon-button-ghost" aria-label="Search options" onclick={() => dialogs.menuSheetOpen = true}>
-        <DotsThreeVertical size={22} weight="bold" />
-      </button>
-    </div>
-  </header>
-
   <label class="search-box">
     <MagnifyingGlass size={18} weight="regular" />
     <input

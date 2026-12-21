@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { X } from 'phosphor-svelte';
+  import { ArrowLeft, DotsThreeVertical, X } from 'phosphor-svelte';
   import { nativeAudioAvailable } from './lib/audio';
   import { registerAndroidBack } from './lib/android-back';
   import { syncFolderGrants, syncPlaybackHistory } from './lib/library';
   import BottomNavigation from './lib/BottomNavigation.svelte';
+  import LiquidThemeToggle from './lib/LiquidThemeToggle.svelte';
   import MiniPlayer from './lib/MiniPlayer.svelte';
+  import MoteLogo from './lib/MoteLogo.svelte';
   import WelcomeDialog from './lib/WelcomeDialog.svelte';
 
   import HomeScreen from './features/home/HomeScreen.svelte';
+  import LibraryOptionsMenu from './features/library/LibraryOptionsMenu.svelte';
   import LibraryScreen from './features/library/LibraryScreen.svelte';
   import NowPlayingScreen from './features/player/NowPlayingScreen.svelte';
   import QueueSheet from './features/player/QueueSheet.svelte';
@@ -20,6 +23,8 @@
   import PlaylistPickerSheet from './features/track-actions/PlaylistPickerSheet.svelte';
   import SelectionOverlays from './features/track-actions/SelectionOverlays.svelte';
   import TrackDetailsSheet from './features/track-actions/TrackDetailsSheet.svelte';
+
+  import { dialogs } from './state/dialogs.svelte';
 
   import { library } from './state/library.svelte';
   import { nav } from './state/navigation.svelte';
@@ -187,6 +192,60 @@
     bind:this={nav.contentElement}
     use:nav.mainTabSwipeGesture
   >
+    {#if !nav.settings}
+      {@const inLibrarySubtab = nav.tab === 'Library' && nav.libraryCategory !== 'Hub'}
+      {@const inLibraryDetail = inLibrarySubtab && !!(library.selectedAlbum || library.selectedArtist || library.selectedPlaylist)}
+      <header class={nav.tab === 'Home' ? 'home-header' : 'page-header'}>
+        {#if nav.tab === 'Home'}
+          <MoteLogo size={32} showWordmark wordmarkSize={18} />
+        {:else}
+          <div class="page-header-left">
+            {#if inLibraryDetail}
+              <button
+                type="button"
+                class="icon-button-ghost"
+                aria-label="Back to library"
+                onclick={() => nav.handleBackAction()}
+              >
+                <ArrowLeft size={22} weight="regular" />
+              </button>
+            {/if}
+            <h1 dir="auto">
+              {#if nav.tab === 'Search'}
+                search
+              {:else if inLibraryDetail}
+                {library.selectedAlbum ? library.selectedAlbum.title : library.selectedArtist ? library.selectedArtist.name : library.selectedPlaylist?.name}
+              {:else}
+                library
+              {/if}
+            </h1>
+          </div>
+        {/if}
+        <div class="header-actions">
+          {#if inLibrarySubtab && !inLibraryDetail}
+            <LibraryOptionsMenu />
+          {/if}
+          <LiquidThemeToggle
+            size={30}
+            checked={theme.themeMode === 'dark'}
+            tone={theme.themeMode}
+            accent={theme.accentConfig}
+            motionReduced={theme.motionReduced}
+            label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
+          />
+          <button
+            type="button"
+            class="icon-button-ghost"
+            aria-label="Options"
+            onclick={() => dialogs.menuSheetOpen = true}
+          >
+            <DotsThreeVertical size={22} weight="bold" />
+          </button>
+        </div>
+      </header>
+    {/if}
+
     {#if nav.settings}
       <SettingsScreen />
     {:else if nav.tab === 'Home'}

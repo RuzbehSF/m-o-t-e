@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     CaretRight,
-    DotsThreeVertical,
     FolderOpen,
     MusicNote,
     Playlist as PlaylistIcon,
@@ -11,7 +10,7 @@
   } from 'phosphor-svelte';
   import { nativeAudioAvailable } from '../../lib/audio';
   import DotMatrixText from '../../lib/DotMatrixText.svelte';
-  import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
+  import LiquidPillButton from '../../lib/LiquidPillButton.svelte';
   import SongRow from '../../lib/SongRow.svelte';
   import { dialogs } from '../../state/dialogs.svelte';
   import { library } from '../../state/library.svelte';
@@ -19,26 +18,6 @@
   import { player } from '../../state/playback.svelte';
   import { theme } from '../../state/theme.svelte';
 </script>
-
-<header class="page-header">
-  <div class="page-header-left">
-    <h1>library</h1>
-  </div>
-  <div class="header-actions">
-    <LiquidThemeToggle
-      size={30}
-      checked={theme.themeMode === 'dark'}
-      tone={theme.themeMode}
-      accent={theme.accentConfig}
-      motionReduced={theme.motionReduced}
-      label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-      onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
-    />
-    <button type="button" class="icon-button-ghost" aria-label="Library options" onclick={() => dialogs.menuSheetOpen = true}>
-      <DotsThreeVertical size={22} weight="bold" />
-    </button>
-  </div>
-</header>
 
 <div class="library-hub-grid" role="list">
   <button type="button" class="library-tile tile-sage" onclick={() => nav.openLibraryCategory('Songs')}>
@@ -135,17 +114,17 @@
       <div class="idle-cta-row" style="margin-top: 8px;">
         {#if nativeAudioAvailable}
           {#if !library.initialScanDone}
-            <button type="button" class="primary-btn" disabled={library.scanning} onclick={library.scanMusic}>
+            <LiquidPillButton disabled={library.scanning} onclick={library.scanMusic}>
               <Scan size={16} weight="regular" /><span>scan all music</span>
-            </button>
+            </LiquidPillButton>
           {/if}
           <button type="button" class="secondary-btn" disabled={library.scanning} onclick={library.scanFolderMusic}>
             <FolderOpen size={16} weight="regular" /><span>choose folder</span>
           </button>
         {:else}
-          <button type="button" class="primary-btn" onclick={player.openAudio}>
+          <LiquidPillButton onclick={player.openAudio}>
             <FolderOpen size={16} weight="regular" /><span>open audio files</span>
-          </button>
+          </LiquidPillButton>
         {/if}
       </div>
     </div>

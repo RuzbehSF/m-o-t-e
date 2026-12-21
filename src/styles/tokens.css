@@ -256,40 +256,40 @@
 }
 
 :root[data-accent='titanium'] {
-  --mote-brand: #68706C;
-  --mote-brand-rgb: 104, 112, 108;
+  --mote-brand: #262928;
+  --mote-brand-rgb: 38, 41, 40;
   --mote-accent: #C8D0CC;
   --mote-accent-rgb: 200, 208, 204;
-  --mote-accent-bright-rgb: 220, 228, 223;
-  --mote-btn-bg: #3A403D;
-  --mote-btn-rgb: 58, 64, 61;
-  --mote-btn-top: #5A625E;
-  --mote-hero-dark-1: #58605C;
-  --mote-hero-dark-2: #2E3330;
-  --mote-hero-dark-3: #121413;
-  --mote-hero-light-1: #E4E7E5;
-  --mote-hero-light-2: #D4D9D6;
-  --mote-hero-light-3: #C6CCC9;
-  --mote-tile-1-a: #6B716E;
-  --mote-tile-1-b: #3E4341;
-  --mote-tile-1-c: #191B1A;
-  --mote-tile-2-a: #626A70;
-  --mote-tile-2-b: #394045;
-  --mote-tile-2-c: #16191C;
-  --mote-tile-3-a: #6E665E;
-  --mote-tile-3-b: #413C36;
-  --mote-tile-3-c: #191714;
-  --mote-tile-4-a: #5B5D63;
-  --mote-tile-4-b: #35373B;
-  --mote-tile-4-c: #151618;
+  --mote-accent-bright-rgb: 196, 204, 200;
+  --mote-btn-bg: #171A19;
+  --mote-btn-rgb: 23, 26, 25;
+  --mote-btn-top: #323735;
+  --mote-hero-dark-1: #363A39;
+  --mote-hero-dark-2: #191C1B;
+  --mote-hero-dark-3: #090A0A;
+  --mote-hero-light-1: #D8DCDA;
+  --mote-hero-light-2: #C4CAC7;
+  --mote-hero-light-3: #B2B8B5;
+  --mote-tile-1-a: #3E4341;
+  --mote-tile-1-b: #1F2221;
+  --mote-tile-1-c: #0B0D0C;
+  --mote-tile-2-a: #373C40;
+  --mote-tile-2-b: #1C1F22;
+  --mote-tile-2-c: #0A0B0D;
+  --mote-tile-3-a: #3E3A36;
+  --mote-tile-3-b: #201D1B;
+  --mote-tile-3-c: #0C0B0A;
+  --mote-tile-4-a: #34363A;
+  --mote-tile-4-b: #1A1B1E;
+  --mote-tile-4-c: #0A0A0C;
 }
 :root[data-theme='light'][data-accent='titanium'] {
-  --mote-brand: #5A625E;
-  --mote-brand-rgb: 90, 98, 94;
-  --mote-accent: #2B302E;
-  --mote-accent-rgb: 43, 48, 46;
-  --mote-accent-bright-rgb: 143, 152, 147;
-  --mote-btn-bg: #2B302E;
-  --mote-btn-rgb: 43, 48, 46;
-  --mote-btn-top: #48504C;
+  --mote-brand: #1F2221;
+  --mote-brand-rgb: 31, 34, 33;
+  --mote-accent: #141716;
+  --mote-accent-rgb: 20, 23, 22;
+  --mote-accent-bright-rgb: 92, 98, 95;
+  --mote-btn-bg: #141716;
+  --mote-btn-rgb: 20, 23, 22;
+  --mote-btn-top: #2B2F2E;
 }

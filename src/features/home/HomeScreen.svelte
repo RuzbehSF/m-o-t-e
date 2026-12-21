@@ -2,7 +2,6 @@
   import {
     CaretRight,
     Clock,
-    DotsThreeVertical,
     FolderOpen,
     Heart,
     MusicNote,
@@ -15,7 +14,7 @@
   import Artwork from '../../lib/Artwork.svelte';
   import BrandArtworkFallback from '../../lib/BrandArtworkFallback.svelte';
   import DotMatrixText from '../../lib/DotMatrixText.svelte';
-  import LiquidThemeToggle from '../../lib/LiquidThemeToggle.svelte';
+  import LiquidPillButton from '../../lib/LiquidPillButton.svelte';
   import MoteLogo from '../../lib/MoteLogo.svelte';
   import MoteWave from '../../lib/MoteWave.svelte';
   import PlayPauseIcon from '../../lib/PlayPauseIcon.svelte';
@@ -60,29 +59,6 @@
 
 <!-- TAB 01: HOME (CALM MUSIC DASHBOARD — NEVER THE FULL NOW PLAYING SCREEN) -->
 <div class="home-screen">
-  <header class="home-header">
-    <MoteLogo size={32} showWordmark wordmarkSize={18} />
-    <div class="header-actions">
-      <LiquidThemeToggle
-        size={30}
-        checked={theme.themeMode === 'dark'}
-        tone={theme.themeMode}
-        accent={theme.accentConfig}
-        motionReduced={theme.motionReduced}
-        label={theme.themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-        onCheckedChange={(isDark) => theme.setThemeMode(isDark ? 'dark' : 'light')}
-      />
-      <button
-        type="button"
-        class="icon-button-ghost"
-        aria-label="Options"
-        onclick={() => dialogs.menuSheetOpen = true}
-      >
-        <DotsThreeVertical size={22} weight="bold" />
-      </button>
-    </div>
-  </header>
-
   <!-- Atmospheric Hero Block -->
   <section class="home-atmos-hero" aria-label="Listening overview">
     <div class="atmos-dot-readout">
@@ -136,8 +112,8 @@
     <button
       type="button"
       class="cobalt-feature-card"
-      onclick={() => {
-        if (player.playback?.hasTrack) void nav.expandMiniPlayer();
+      onclick={(e) => {
+        if (player.playback?.hasTrack) void nav.expandMiniPlayer({ artEl: e.currentTarget });
         else if (player.continueListeningTrack) void player.playSong(player.continueListeningTrack.id, library.recentlyPlayed.length ? library.recentlyPlayed : library.songs);
         else void player.shuffleAllSongs();
       }}
@@ -407,17 +383,17 @@
       <div class="idle-cta-row" style="margin-top: 8px;">
         {#if nativeAudioAvailable}
           {#if !library.initialScanDone}
-            <button type="button" class="primary-btn" disabled={library.scanning} onclick={library.scanMusic}>
+            <LiquidPillButton disabled={library.scanning} onclick={library.scanMusic}>
               <Scan size={16} weight="regular" /><span>scan all music</span>
-            </button>
+            </LiquidPillButton>
           {/if}
           <button type="button" class="secondary-btn" disabled={library.scanning} onclick={library.scanFolderMusic}>
             <FolderOpen size={16} weight="regular" /><span>choose folder</span>
           </button>
         {:else}
-          <button type="button" class="primary-btn" onclick={player.openAudio}>
+          <LiquidPillButton onclick={player.openAudio}>
             <FolderOpen size={16} weight="regular" /><span>open audio files</span>
-          </button>
+          </LiquidPillButton>
         {/if}
       </div>
     </div>

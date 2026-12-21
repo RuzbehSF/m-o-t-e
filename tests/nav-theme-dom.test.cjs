@@ -286,29 +286,23 @@ test('BottomNavigation & LiquidThemeToggle: no idle rAF spin, clean GL release/r
     flushSync();
     assert.equal(navEl.getAttribute('data-gl'), 'on', 'webglcontextrestored must recover data-gl="on"');
 
-    // Rapid repeated clicks on tabs must trigger and restart .nv-ico[data-fx] reliably
+    // Rapid repeated clicks on tabs must apply .nv-ico[data-fx] immediately without a 2-render reset
     const tabs = target.querySelectorAll('.nav-tab');
     tabs[1].click(); // Library
     flushSync();
-    assert.equal(tabs[1].querySelector('.nv-ico').getAttribute('data-fx'), null, 'fx resets for 1 rAF before applying');
-    await new Promise(r => setTimeout(r, 30));
-    flushSync();
     assert.equal(tabs[1].querySelector('.nv-ico').getAttribute('data-fx'), 'drop');
 
-    // Repeated tap on same tab within 950ms must restart data-fx via 1-frame reset
+    // Repeated tap on same tab keeps data-fx active and dispatches navigation event
     tabs[1].click();
-    flushSync();
-    assert.equal(tabs[1].querySelector('.nv-ico').getAttribute('data-fx'), null);
-    await new Promise(r => setTimeout(r, 30));
     flushSync();
     assert.equal(tabs[1].querySelector('.nv-ico').getAttribute('data-fx'), 'drop');
     assert.deepEqual(instance.getTabEvents(), ['Library', 'Library']);
 
-    // LiquidThemeToggle click notifies onCheckedChange on next frame cleanly
+    // LiquidThemeToggle click notifies onCheckedChange after the launch burst (~170ms) so the droplet stays 60fps
     const toggleBtn = target.querySelector('.nimbus-toggle');
     toggleBtn.click();
     flushSync();
-    await new Promise(r => setTimeout(r, 40));
+    await new Promise(r => setTimeout(r, 220));
     flushSync();
     assert.deepEqual(instance.getThemeEvents(), [false]);
     assert.equal(toggleBtn.getAttribute('data-state'), 'off');

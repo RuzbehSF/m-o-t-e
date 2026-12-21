@@ -30,7 +30,7 @@
 }
 
 :root[data-theme='light'] .bottom-dock {
-  background: var(--mote-glass-bg);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(238, 242, 240, 0.92) 100%);
   border: 1px solid var(--mote-glass-border);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
@@ -105,7 +105,10 @@
 :root[data-theme='light'] .result-type-badge,
 :root[data-theme='light'] .icon-button,
 :root[data-theme='light'] .header-actions .icon-button-ghost,
-:root[data-theme='light'] .page-header-left .icon-button-ghost {
+:root[data-theme='light'] .page-header-left .icon-button-ghost,
+:root[data-theme='light'] .sheet-header .icon-button-ghost,
+:root[data-theme='light'] .selection-topbar .icon-button-ghost,
+:root[data-theme='light'] .now-playing-fav-btn {
   background: var(--mote-glass-pill);
   border-color: var(--mote-glass-border);
   color: var(--mote-text-primary);
@@ -233,7 +236,12 @@
 }
 
 :root[data-theme='light'] .library-tile.tile-cobalt {
-  background: radial-gradient(ellipse 95% 95% at 30% 25%, #C9D0CD 0%, #B4BCB8 58%, #9EA7A3 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 30% 25%,
+    color-mix(in srgb, var(--mote-brand) 42%, #E3E6E8) 0%,
+    color-mix(in srgb, var(--mote-brand) 34%, #D4D9DC) 58%,
+    color-mix(in srgb, var(--mote-brand) 26%, #C4CBD0) 100%
+  );
   color: #141816;
   box-shadow:
     inset 0 1px 16px rgba(255, 255, 255, 0.42),
@@ -241,7 +249,12 @@
 }
 
 :root[data-theme='light'] .library-tile.tile-amber {
-  background: radial-gradient(ellipse 95% 95% at 40% 28%, #C6CECA 0%, #B1B9B5 58%, #9BA4A0 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 40% 28%,
+    color-mix(in srgb, var(--mote-brand) 30%, #EAECEF) 0%,
+    color-mix(in srgb, var(--mote-brand) 22%, #DCE0E3) 58%,
+    color-mix(in srgb, var(--mote-brand) 16%, #CDD3D7) 100%
+  );
   color: #141816;
   box-shadow:
     inset 0 1px 16px rgba(255, 255, 255, 0.42),
@@ -249,7 +262,12 @@
 }
 
 :root[data-theme='light'] .library-tile.tile-plum {
-  background: radial-gradient(ellipse 95% 95% at 28% 34%, #C8CFCC 0%, #B3BBB7 58%, #9DA6A2 100%);
+  background: radial-gradient(
+    ellipse 95% 95% at 28% 34%,
+    color-mix(in srgb, var(--mote-brand) 20%, #E5E7E9) 0%,
+    color-mix(in srgb, var(--mote-brand) 14%, #D6DADF) 58%,
+    color-mix(in srgb, var(--mote-brand) 10%, #C6CCD1) 100%
+  );
   color: #141816;
   box-shadow:
     inset 0 1px 16px rgba(255, 255, 255, 0.42),
@@ -411,14 +429,22 @@
 
 :root[data-theme='light'] .primary-btn {
   background:
-    radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
-    var(--mote-btn-bg);
-  border-color: rgba(255, 255, 255, 0.72);
-  color: var(--mote-btn-fg);
+    radial-gradient(115% 130% at 28% 12%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 52%),
+    radial-gradient(85% 95% at 78% 92%, rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.42) 0%, rgba(255, 255, 255, 0) 64%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--mote-brand) 76%, #E5EBE7) 0%,
+      color-mix(in srgb, var(--mote-brand) 92%, #1D2E26) 58%,
+      color-mix(in srgb, var(--mote-btn-bg) 94%, #0B120F) 100%
+    );
+  border: 0;
+  color: #F3F5F3;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.36),
-    inset 0 -2px 5px rgba(20, 24, 22, 0.16),
-    0 6px 16px rgba(var(--mote-btn-rgb), 0.22);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.56),
+    inset 0 -4px 9px rgba(11, 13, 12, 0.24),
+    inset 0 0 0 1px rgba(var(--mote-accent-bright-rgb, 134, 199, 170), 0.42),
+    0 8px 18px -6px rgba(var(--mote-btn-rgb, 52, 97, 75), 0.46),
+    0 2px 6px rgba(20, 24, 22, 0.16);
 }
 
 :root[data-theme='light'] .primary-btn:disabled {
